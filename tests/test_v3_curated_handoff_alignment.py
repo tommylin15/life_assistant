@@ -93,15 +93,11 @@ class CuratedAlignmentTests(unittest.TestCase):
             with self.subTest(edit=edit), self.assertRaises(ValueError):
                 validate_job(payload, IMAGE)
 
-    def test_old_cron_off_and_release_owns_update(self):
-        daily = (ROOT / ".github" / "workflows" / "curated-handoff-daily.yml").read_text()
-        release = (ROOT / ".github" / "workflows" / "v3-release-ghcr.yml").read_text()
-        self.assertIn("workflow_dispatch:", daily)
-        self.assertNotIn("schedule:", daily)
-        self.assertNotIn("gcloud run jobs update", daily)
-        self.assertIn("--mode job", daily)
+    def test_release_owns_handoff_update_and_skips_if_retired(self):
+        release = (ROOT / ".github" / "workflows" / "v3-release-ghcr.yml").read_text(encoding="utf-8")
         self.assertIn("gcloud run jobs update", release)
         self.assertIn("Pin curated handoff Job after verified production promotion", release)
+        self.assertIn("curated_handoff_image=SKIPPED reason=job_retired", release)
         self.assertGreater(release.index("Pin curated handoff Job after verified production promotion"),
                            release.index("Retain latest 10 revisions after all live gates PASS"))
         self.assertIn("if: ${{ inputs.promote && success() }}", release)

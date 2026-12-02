@@ -123,19 +123,21 @@ async def run_food_discount_gcp_batch(
     req_router = router or TWRequestRouter()
 
     active_prompt = await get_active_prompt(db, "food_discounts")
-    maintenance = await _run_db_expiry_maintenance(db, run_date=target_date, dry_run=dry_run)
+    # 讀完設定後先結束只讀交易，待網路驗證與 AI 探索完成後再集中執行 DB 寫入，避免長連線超時
+    await db.rollback()
 
     scheduled_districts = ROTATION_DISTRICTS.get(target_date.weekday(), [])
     discovery_ran = force_discovery or bool(scheduled_districts)
     target_districts = scheduled_districts or (ROTATION_DISTRICTS[0] if force_discovery else [])
 
     new_items_count = 0
-    updated_items_count = maintenance["updated_maintenance_count"]
-    unchanged_items_count = maintenance["unchanged_count"]
+    updated_items_count = 0
+    unchanged_items_count = 0
     blocked_sources: list[dict[str, Any]] = []
     parse_errors: list[str] = []
     ai_model_used: Optional[str] = None
     ai_error: Optional[str] = None
+    validated_items: list[tuple[FoodHandoffItem, str]] = []
 
     if discovery_ran:
         user_prompt = (
@@ -155,7 +157,11 @@ async def run_food_discount_gcp_batch(
             for idx, raw_item in enumerate(ai_res.get("items") or []):
                 try:
                     source_url = str(raw_item.get("source_url") or "").strip()
-                    if verify_source_urls and source_url:
+                    if (
+                        verify_source_urls
+                        and source_url
+                        and "vertexaisearch.cloud.google.com" not in source_url
+                    ):
                         _, audit = req_router.fetch_with_audit(
                             source_url,
                             method="GET",
@@ -164,7 +170,6 @@ async def run_food_discount_gcp_batch(
                             blocked_log=blocked_sources,
                         )
                         if audit.get("blocked"):
-                            # 來源遭封鎖時記錄明細，仍保留已驗證結構化資料或依狀態標記
                             logger.warning("Food source blocked: %s", audit)
 
                     payload = {
@@ -199,32 +204,39 @@ async def run_food_discount_gcp_batch(
                     }
                     item = FoodHandoffItem.model_validate(payload)
                     item_hash = canonical_food_hash(item.model_dump())
-
-                    existing = await db.scalar(
-                        select(FoodDiscount).where(FoodDiscount.candidate_key == item.candidate_key)
-                    )
-                    if existing is None:
-                        new_items_count += 1
-                        if not dry_run:
-                            row = FoodDiscount(candidate_key=item.candidate_key)
-                            for k, v in item.model_dump(exclude={"handoff_updated_at_tpe"}).items():
-                                setattr(row, k, v)
-                            row.content_hash = item_hash
-                            row.details = {"source": "gcp_batch", "batch_id": batch_id}
-                            row.updated_at = datetime.now(timezone.utc)
-                            db.add(row)
-                    elif existing.content_hash != item_hash:
-                        updated_items_count += 1
-                        if not dry_run:
-                            for k, v in item.model_dump(exclude={"handoff_updated_at_tpe"}).items():
-                                setattr(existing, k, v)
-                            existing.content_hash = item_hash
-                            existing.details = {**(existing.details or {}), "source": "gcp_batch", "batch_id": batch_id}
-                            existing.updated_at = datetime.now(timezone.utc)
-                    else:
-                        unchanged_items_count += 1
+                    validated_items.append((item, item_hash))
                 except Exception as exc:
                     parse_errors.append(f"item[{idx}]: {exc}")
+
+    # Step 2：集中執行資料庫效期維護與探索結果寫入
+    maintenance = await _run_db_expiry_maintenance(db, run_date=target_date, dry_run=dry_run)
+    updated_items_count += maintenance["updated_maintenance_count"]
+    unchanged_items_count += maintenance["unchanged_count"]
+
+    for item, item_hash in validated_items:
+        existing = await db.scalar(
+            select(FoodDiscount).where(FoodDiscount.candidate_key == item.candidate_key)
+        )
+        if existing is None:
+            new_items_count += 1
+            if not dry_run:
+                row = FoodDiscount(candidate_key=item.candidate_key)
+                for k, v in item.model_dump(exclude={"handoff_updated_at_tpe"}).items():
+                    setattr(row, k, v)
+                row.content_hash = item_hash
+                row.details = {"source": "gcp_batch", "batch_id": batch_id}
+                row.updated_at = datetime.now(timezone.utc)
+                db.add(row)
+        elif existing.content_hash != item_hash:
+            updated_items_count += 1
+            if not dry_run:
+                for k, v in item.model_dump(exclude={"handoff_updated_at_tpe"}).items():
+                    setattr(existing, k, v)
+                existing.content_hash = item_hash
+                existing.details = {**(existing.details or {}), "source": "gcp_batch", "batch_id": batch_id}
+                existing.updated_at = datetime.now(timezone.utc)
+        else:
+            unchanged_items_count += 1
 
     run_metrics = {
         "discovery_ran": discovery_ran,

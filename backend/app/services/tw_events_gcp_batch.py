@@ -261,6 +261,8 @@ async def run_tw_events_gcp_batch(
     seed_sources = sources if sources is not None else OFFICIAL_EVENT_SOURCES
 
     active_prompt = await get_active_prompt(db, "tw_events")
+    # 讀完設定後立即結束只讀交易，避免長耗時網路抓取與 AI 呼叫期間持有 DB 連線導致超時斷線
+    await db.rollback()
 
     blocked_sources: list[dict[str, Any]] = []
     source_digests: list[dict[str, Any]] = []

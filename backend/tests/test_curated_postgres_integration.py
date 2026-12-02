@@ -3,7 +3,7 @@ import os
 import uuid
 import unittest
 from unittest import mock
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import Response
 from sqlalchemy import func, select
@@ -65,7 +65,7 @@ class CuratedPostgresTests(unittest.IsolatedAsyncioTestCase):
     async def test_frozen_pagination_excludes_new_imports_from_old_cursor(self):
         # Three distinct events, including an ongoing cross-day event, are
         # inserted before the first page; newer imports cannot shift page 2.
-        from datetime import date
+        from datetime import date, datetime, timedelta, timezone
         from fastapi import HTTPException
         city = "ci-pagination-" + uuid.uuid4().hex
         events = [
@@ -88,7 +88,7 @@ class CuratedPostgresTests(unittest.IsolatedAsyncioTestCase):
             "city": city, "starts_on": "2097-01-01"}]})
         async with self.sessions() as db:
             await ingest_curated_batch(fresh, Response(), db=db)
-            from datetime import datetime
+            from datetime import date, datetime, timedelta, timezonetime
             second = await list_curated(Response(), _user={}, db=db,
                 entry="explore", limit=1, offset=1, city=city, category=None,
                 starts_from=None, as_of=datetime.fromisoformat(first["snapshot"]))
@@ -271,7 +271,10 @@ class CuratedPostgresTests(unittest.IsolatedAsyncioTestCase):
             event_key=key, parent_event_key=key, record_type="main",
             title="收藏在網址更新後仍然保留", organizer="主辦", opportunity_type="一般活動",
             evidence_summary="已核證", official_url=self.url,
-            importance_star=3, start_at_tpe="2026-12-01T10:00:00+08:00",
+            importance_star=3,
+            start_at_tpe=(
+                datetime.now(timezone(timedelta(hours=8))) + timedelta(days=3)
+            ).replace(hour=10, minute=0, second=0, microsecond=0).isoformat(),
             verified_at_tpe="2026-10-11T10:00:00+08:00",
             handoff_updated_at_tpe="2026-10-11T10:00:00+08:00",
         )

@@ -18,6 +18,11 @@ WORKDIR /app
 LABEL org.opencontainers.image.source="https://github.com/tommylin15/life_assistant"
 LABEL org.opencontainers.image.description="Opt-in Life Gmail offline ONNX candidate"
 
+# 套用 Debian 安全性修補（如 libzstd1 CVE）以通過 Trivy 掃描
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/*
+
 COPY requirements.txt requirements-local-semantic.txt ./
 RUN pip install --no-cache-dir -r requirements.txt -r requirements-local-semantic.txt \
  && pip install --no-cache-dir --no-deps pillow==13.0.0

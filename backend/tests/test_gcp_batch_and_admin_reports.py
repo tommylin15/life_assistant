@@ -388,12 +388,47 @@ class GCPBatchAndAdminMockedTests(IsolatedAsyncioTestCase):
             prompts_res = client.get("/api/v1/admin/batch-prompts")
             self.assertEqual(prompts_res.status_code, 200)
             self.assertEqual(len(prompts_res.json()["items"]), 2)
+            self.assertIn("available_models", prompts_res.json())
+            self.assertGreaterEqual(len(prompts_res.json()["available_models"]), 1)
+
+            model_put_res = client.put(
+                "/api/v1/admin/batch-prompts/food_discounts",
+                json={"ai_model": "gemini-3.8-flash-lite"},
+            )
+            self.assertEqual(model_put_res.status_code, 200)
+            self.assertEqual(model_put_res.json()["ai_model"], "gemini-3.8-flash-lite")
 
             new_prompt = "管理員修正後的完整美食探索 AI 指令，含雙北 41 區規則與避讓網域。"
             put_res = client.put("/api/v1/admin/batch-prompts/food_discounts", json={"system_prompt": new_prompt})
             self.assertEqual(put_res.status_code, 200)
             self.assertEqual(put_res.json()["version"], "custom-v1")
             self.assertEqual(put_res.json()["system_prompt"], new_prompt)
+            self.assertEqual(put_res.json()["ai_model"], "gemini-3.8-flash-lite")
+
+            reset_model_res = client.put(
+                "/api/v1/admin/batch-prompts/food_discounts",
+                json={"ai_model": None},
+            )
+            self.assertEqual(reset_model_res.status_code, 200)
+            self.assertIsNone(reset_model_res.json()["ai_model"])
+
+    def test_build_selectable_gemini_models_includes_lite_and_excludes_non_text(self):
+        from app.services.batch_ai_client import build_selectable_gemini_models
+
+        catalog = build_selectable_gemini_models(
+            [
+                {"name": "models/gemini-4-hydrogen", "displayName": "Gemini 4 Hydrogen", "supportedGenerationMethods": ["generateContent"]},
+                {"name": "models/gemini-3.8-flash-lite", "displayName": "Gemini 3.8 Flash-Lite", "supportedGenerationMethods": ["generateContent"]},
+                {"name": "models/gemini-2.5-flash-image", "displayName": "Image", "supportedGenerationMethods": ["generateContent"]},
+                {"name": "models/text-embedding-004", "displayName": "Embed", "supportedGenerationMethods": ["embedContent"]},
+            ]
+        )
+        self.assertEqual(catalog["auto_recommended_model"], "gemini-4-hydrogen")
+        ids = [m["id"] for m in catalog["models"]]
+        self.assertIn("gemini-4-hydrogen", ids)
+        self.assertIn("gemini-3.8-flash-lite", ids)
+        self.assertNotIn("gemini-2.5-flash-image", ids)
+        self.assertNotIn("text-embedding-004", ids)
 
     async def test_combined_batch_isolates_subtask_failures(self):
         from scripts import _gcp_batch_cli

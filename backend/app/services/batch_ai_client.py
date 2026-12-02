@@ -16,12 +16,8 @@ DEFAULT_THINKING_LEVEL = "low"
 GEMINI_GENERATE_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 GEMINI_MODELS_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models"
 
-# 排除非通用文字/探索的專用模型或實驗性、lite 版本
-_EXCLUDED_MODEL_TOKENS = (
-    "lite",
-    "preview",
-    "exp",
-    "experimental",
+# 永遠排除非通用文字/探索的專用模型（影音、向量、機器人等）
+_NON_TEXT_MODEL_TOKENS = (
     "image",
     "tts",
     "audio",
@@ -34,6 +30,24 @@ _EXCLUDED_MODEL_TOKENS = (
     "tuned",
     "banana",
 )
+
+# 自動選型額外排除實驗性或 Lite 模型
+_EXCLUDED_MODEL_TOKENS = _NON_TEXT_MODEL_TOKENS + (
+    "lite",
+    "preview",
+    "exp",
+    "experimental",
+)
+
+_FALLBACK_ADMIN_MODELS = [
+    {"id": "gemini-4-hydrogen", "display_name": "Gemini 4 Hydrogen", "is_lite": False},
+    {"id": "gemini-4-argon", "display_name": "Gemini 4 Argon", "is_lite": False},
+    {"id": "gemini-4-carbon", "display_name": "Gemini 4 Carbon", "is_lite": False},
+    {"id": "gemini-4-neon", "display_name": "Gemini 4 Neon", "is_lite": False},
+    {"id": "gemini-3.8-flash", "display_name": "Gemini 3.8 Flash", "is_lite": False},
+    {"id": "gemini-3.8-flash-lite", "display_name": "Gemini 3.8 Flash-Lite", "is_lite": True},
+    {"id": "gemini-3.1-flash-lite", "display_name": "Gemini 3.1 Flash-Lite", "is_lite": True},
+]
 
 # Gemini 4 同代模型優先序（兼顧準確度與成本：hydrogen 優先於 argon / carbon / neon）
 _GEMINI4_FAMILY_RANK = {
@@ -184,6 +198,84 @@ async def discover_latest_gemini_model(api_key: str, *, timeout_seconds: float =
     except Exception as exc:
         logger.warning("Gemini models discovery error=%s, fallback=%s", exc, DEFAULT_BATCH_GEMINI_MODEL)
         return DEFAULT_BATCH_GEMINI_MODEL
+
+
+def build_selectable_gemini_models(models: list[dict[str, Any]]) -> dict[str, Any]:
+    """整理供 Admin 選用的 Gemini generateContent 模型清單（含穩定版與 Lite 版）與系統自動推薦值。"""
+    auto_model = select_latest_stable_non_lite_model(models)
+    items: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for entry in models:
+        if not isinstance(entry, dict):
+            continue
+        methods = entry.get("supportedGenerationMethods") or []
+        if "generateContent" not in methods:
+            continue
+        raw_name = str(entry.get("name") or "").strip()
+        model_id = raw_name.removeprefix("models/").strip()
+        if not model_id or model_id in seen:
+            continue
+        low = model_id.lower()
+        if not low.startswith("gemini-"):
+            continue
+        if any(token in low for token in _NON_TEXT_MODEL_TOKENS):
+            continue
+        if any(token in low for token in ("exp", "experimental")):
+            continue
+        if low in ("gemini-2.5-flash", "gemini-2.5-pro"):
+            continue
+        seen.add(model_id)
+        items.append(
+            {
+                "id": model_id,
+                "display_name": str(entry.get("displayName") or model_id).strip(),
+                "is_lite": "lite" in low,
+                "is_auto_recommended": model_id == auto_model,
+            }
+        )
+
+    items.sort(
+        key=lambda m: (
+            1 if m["is_auto_recommended"] else 0,
+            0 if m["is_lite"] else 1,
+            _model_sort_key(m["id"].replace("-lite", "")),
+            m["id"],
+        ),
+        reverse=True,
+    )
+    return {
+        "auto_recommended_model": auto_model,
+        "models": items,
+    }
+
+
+async def list_available_gemini_models(*, timeout_seconds: float = 10.0) -> dict[str, Any]:
+    """查詢目前可用於批次探索的 Gemini API 模型清單，失敗時回傳安全預設清單。"""
+    api_key = _resolve_gemini_api_key()
+    if api_key:
+        try:
+            async with httpx.AsyncClient(timeout=timeout_seconds) as client:
+                resp = await client.get(
+                    GEMINI_MODELS_ENDPOINT,
+                    headers={"x-goog-api-key": api_key},
+                    params={"pageSize": 1000},
+                )
+            if resp.status_code == 200:
+                parsed = build_selectable_gemini_models(resp.json().get("models") or [])
+                if parsed["models"]:
+                    return {**parsed, "source": "live"}
+        except Exception as exc:
+            logger.warning("Gemini models list fetch failed: %s", exc)
+
+    fallback = [
+        {**m, "is_auto_recommended": m["id"] == DEFAULT_BATCH_GEMINI_MODEL}
+        for m in _FALLBACK_ADMIN_MODELS
+    ]
+    return {
+        "auto_recommended_model": DEFAULT_BATCH_GEMINI_MODEL,
+        "models": fallback,
+        "source": "fallback",
+    }
 
 
 async def _resolve_model(api_key: str, model: str | None = None) -> str:

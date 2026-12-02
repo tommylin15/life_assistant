@@ -148,6 +148,7 @@ async def run_food_discount_gcp_batch(
         ai_res = await discovery_runner(
             system_prompt=active_prompt.system_prompt,
             user_prompt=user_prompt,
+            model=active_prompt.ai_model,
         )
         ai_model_used = ai_res.get("model")
         if not ai_res.get("ok"):

@@ -80,6 +80,15 @@ void main() {
     await tester.tap(find.text('AI 指令'));
     await tester.pumpAndSettle();
 
+    expect(find.textContaining('可用 Gemini API 模型清單'), findsOneWidget);
+    expect(find.text('gemini-3.8-flash-lite [Lite]'), findsOneWidget);
+
+    await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('gemini-3.8-flash-lite [Lite]').last);
+    await tester.pumpAndSettle();
+    expect(batchApi.savedModels['food_discounts'], 'gemini-3.8-flash-lite');
+
     await tester.tap(find.text('編輯指令').first);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '更新後的完整 AI 執行指令內容，涵蓋雙北 41 區與阻擋避讓規則。');
@@ -93,6 +102,9 @@ void main() {
 class _BatchAdminApi extends PlatformApi {
   final Map<String, String> savedPrompts = {
     'food_discounts': '原始完整美食探索 AI 指令內容，長度超過二十個字元。',
+  };
+  final Map<String, String?> savedModels = {
+    'food_discounts': null,
   };
 
   @override
@@ -159,12 +171,19 @@ class _BatchAdminApi extends PlatformApi {
     }
     if (path == '/admin/batch-prompts') {
       return {
+        'auto_recommended_model': 'gemini-4-hydrogen',
+        'models_source': 'live',
+        'available_models': [
+          {'id': 'gemini-4-hydrogen', 'display_name': 'Gemini 4 Hydrogen', 'is_lite': false, 'is_auto_recommended': true},
+          {'id': 'gemini-3.8-flash-lite', 'display_name': 'Gemini 3.8 Flash-Lite', 'is_lite': true, 'is_auto_recommended': false},
+        ],
         'items': [
           {
             'batch_type': 'food_discounts',
             'title': '雙北 41 區美食優惠探索',
             'version': 'default-v1',
             'system_prompt': savedPrompts['food_discounts'],
+            'ai_model': savedModels['food_discounts'],
             'is_custom': false,
           }
         ],
@@ -176,11 +195,17 @@ class _BatchAdminApi extends PlatformApi {
   @override
   Future<Map<String, dynamic>> put(String path, Map<String, dynamic> body) async {
     expect(path, '/admin/batch-prompts/food_discounts');
-    savedPrompts['food_discounts'] = body['system_prompt'] as String;
+    if (body.containsKey('system_prompt') && body['system_prompt'] != null) {
+      savedPrompts['food_discounts'] = body['system_prompt'] as String;
+    }
+    if (body.containsKey('ai_model')) {
+      savedModels['food_discounts'] = body['ai_model'] as String?;
+    }
     return {
       'batch_type': 'food_discounts',
       'version': 'custom-v1',
       'system_prompt': savedPrompts['food_discounts'],
+      'ai_model': savedModels['food_discounts'],
     };
   }
 }

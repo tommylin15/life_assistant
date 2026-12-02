@@ -146,10 +146,11 @@ class ActiveBatchPrompt:
     is_custom: bool
     updated_at: datetime | None
     updated_by: str | None
+    ai_model: str | None = None
 
 
 async def get_active_prompt(db: AsyncSession, batch_type: str) -> ActiveBatchPrompt:
-    """讀取資料庫中目前生效的 AI 執行指令，若無自訂紀錄則使用內建預設指令。"""
+    """讀取資料庫中目前生效的 AI 執行指令與指定模型，若無自訂紀錄則使用內建預設。"""
     if batch_type not in DEFAULT_PROMPTS:
         raise ValueError(f"unsupported_batch_type:{batch_type}")
 
@@ -157,6 +158,7 @@ async def get_active_prompt(db: AsyncSession, batch_type: str) -> ActiveBatchPro
         select(BatchPromptConfig).where(BatchPromptConfig.batch_type == batch_type)
     )
     if row is not None and row.system_prompt.strip():
+        chosen_model = (row.ai_model or "").strip() or None
         return ActiveBatchPrompt(
             batch_type=batch_type,
             title=BATCH_PROMPT_TITLES[batch_type],
@@ -165,6 +167,7 @@ async def get_active_prompt(db: AsyncSession, batch_type: str) -> ActiveBatchPro
             is_custom=True,
             updated_at=row.updated_at,
             updated_by=row.updated_by,
+            ai_model=chosen_model,
         )
 
     return ActiveBatchPrompt(
@@ -175,4 +178,5 @@ async def get_active_prompt(db: AsyncSession, batch_type: str) -> ActiveBatchPro
         is_custom=False,
         updated_at=None,
         updated_by=None,
+        ai_model=None,
     )

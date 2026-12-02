@@ -511,6 +511,26 @@ class _BatchPromptsSection extends ConsumerWidget {
     }
   }
 
+  Future<void> _updateModel(
+    BuildContext context,
+    WidgetRef ref,
+    String batchType,
+    String? selectedModel,
+  ) async {
+    await ref.read(platformApiProvider).put('/admin/batch-prompts/$batchType', {
+      'ai_model': (selectedModel == null || selectedModel.isEmpty) ? null : selectedModel,
+    });
+    ref.invalidate(_batchPromptsProvider);
+    if (context.mounted) {
+      final label = (selectedModel == null || selectedModel.isEmpty)
+          ? '自動選擇最新穩定（非 Lite）'
+          : selectedModel;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('已將 $batchType 模型設定為：$label')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final promptsAsync = ref.watch(_batchPromptsProvider);
@@ -518,11 +538,11 @@ class _BatchPromptsSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '完整 AI 執行指令設定（供檢視與即時修正）',
+          '完整 AI 執行指令與 Gemini 模型設定',
           style: Theme.of(context).textTheme.titleLarge,
         ),
         const SizedBox(height: 4),
-        const Text('以下為目前雲端排程實際套用的完整 AI 指令全文，可隨時複製參考或線上微調儲存。'),
+        const Text('以下為目前雲端排程實際套用的 Gemini API 模型與完整 AI 指令全文，可隨時切換模型或線上微調指令。'),
         const SizedBox(height: 12),
         promptsAsync.when(
           loading: () => const LinearProgressIndicator(),
@@ -531,9 +551,16 @@ class _BatchPromptsSection extends ConsumerWidget {
             final items = (payload['items'] as List? ?? const [])
                 .map((e) => Map<String, dynamic>.from(e as Map))
                 .toList();
+            final availableModels = (payload['available_models'] as List? ?? const [])
+                .map((e) => Map<String, dynamic>.from(e as Map))
+                .toList();
+            final autoRecommended = (payload['auto_recommended_model'] ?? 'gemini-4-hydrogen').toString();
+            final modelsSource = (payload['models_source'] ?? 'fallback').toString();
+
             return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final item in items)
+                if (availableModels.isNotEmpty)
                   Card(
                     margin: const EdgeInsets.only(bottom: 12),
                     child: Padding(
@@ -541,65 +568,148 @@ class _BatchPromptsSection extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
+                          Text(
+                            '可用 Gemini API 模型清單（來源：${modelsSource == 'live' ? 'Gemini API 即時查詢' : '內建預設清單'}）',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
                             children: [
-                              Expanded(
-                                child: Text(
-                                  '${item['title']}（版本：${item['version']}）',
-                                  style: Theme.of(context).textTheme.titleMedium,
+                              for (final m in availableModels)
+                                Chip(
+                                  visualDensity: VisualDensity.compact,
+                                  label: Text(
+                                    '${m['id']}${m['is_auto_recommended'] == true ? ' [推薦]' : ''}${m['is_lite'] == true ? ' [Lite]' : ''}',
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
                                 ),
-                              ),
-                              TextButton.icon(
-                                icon: const Icon(Icons.copy, size: 16),
-                                label: const Text('複製'),
-                                onPressed: () async {
-                                  await Clipboard.setData(
-                                    ClipboardData(text: (item['system_prompt'] ?? '').toString()),
-                                  );
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(content: Text('已複製完整 AI 指令')),
-                                    );
-                                  }
-                                },
-                              ),
-                              const SizedBox(width: 4),
-                              OutlinedButton.icon(
-                                icon: const Icon(Icons.edit, size: 16),
-                                label: const Text('編輯指令'),
-                                onPressed: () => _openEditor(context, ref, item),
-                              ),
                             ],
                           ),
-                          if (item['updated_at'] != null)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 6),
-                              child: Text(
-                                '最後更新：${item['updated_at']} · ${item['updated_by'] ?? ''}',
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                            ),
-                          ExpansionTile(
-                            tilePadding: EdgeInsets.zero,
-                            title: const Text('展開完整 AI 執行指令全文'),
-                            children: [
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  border: Border.all(color: Theme.of(context).dividerColor),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: SelectableText(
-                                  (item['system_prompt'] ?? '').toString(),
-                                  style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
-                                ),
-                              ),
-                            ],
+                          const SizedBox(height: 6),
+                          Text(
+                            '計費提醒：指定 Lite 模型仍會計算 Token 流量與配額（RPM/TPM/RPD），僅單價較低或免費層配額較寬鬆；若已綁定 GCP 計費帳戶則所有模型皆依用量計費。',
+                            style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],
                       ),
                     ),
+                  ),
+                for (final item in items)
+                  Builder(
+                    builder: (context) {
+                      final batchType = (item['batch_type'] ?? '').toString();
+                      final currentModel = (item['ai_model'] ?? '').toString().trim();
+                      final modelIds = availableModels
+                          .map((m) => (m['id'] ?? '').toString())
+                          .where((id) => id.isNotEmpty)
+                          .toList();
+                      final hasExtraCurrent =
+                          currentModel.isNotEmpty && !modelIds.contains(currentModel);
+
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '${item['title']}（版本：${item['version']}）',
+                                      style: Theme.of(context).textTheme.titleMedium,
+                                    ),
+                                  ),
+                                  TextButton.icon(
+                                    icon: const Icon(Icons.copy, size: 16),
+                                    label: const Text('複製'),
+                                    onPressed: () async {
+                                      await Clipboard.setData(
+                                        ClipboardData(text: (item['system_prompt'] ?? '').toString()),
+                                      );
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          const SnackBar(content: Text('已複製完整 AI 指令')),
+                                        );
+                                      }
+                                    },
+                                  ),
+                                  const SizedBox(width: 4),
+                                  OutlinedButton.icon(
+                                    icon: const Icon(Icons.edit, size: 16),
+                                    label: const Text('編輯指令'),
+                                    onPressed: () => _openEditor(context, ref, item),
+                                  ),
+                                ],
+                              ),
+                              if (item['updated_at'] != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 6),
+                                  child: Text(
+                                    '最後更新：${item['updated_at']} · ${item['updated_by'] ?? ''}',
+                                    style: Theme.of(context).textTheme.bodySmall,
+                                  ),
+                                ),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 6),
+                                child: DropdownButtonFormField<String>(
+                                  value: currentModel,
+                                  isExpanded: true,
+                                  decoration: const InputDecoration(
+                                    labelText: '批次使用 Gemini API 模型',
+                                    border: OutlineInputBorder(),
+                                    isDense: true,
+                                  ),
+                                  items: [
+                                    DropdownMenuItem<String>(
+                                      value: '',
+                                      child: Text('自動選擇最新穩定（非 Lite）— 推薦：$autoRecommended'),
+                                    ),
+                                    for (final m in availableModels)
+                                      DropdownMenuItem<String>(
+                                        value: (m['id'] ?? '').toString(),
+                                        child: Text(
+                                          '${m['id']}${m['is_auto_recommended'] == true ? ' [推薦]' : ''}${m['is_lite'] == true ? ' [Lite]' : ''}',
+                                        ),
+                                      ),
+                                    if (hasExtraCurrent)
+                                      DropdownMenuItem<String>(
+                                        value: currentModel,
+                                        child: Text('$currentModel（目前指定）'),
+                                      ),
+                                  ],
+                                  onChanged: (val) {
+                                    if (val == null || val == currentModel) return;
+                                    _updateModel(context, ref, batchType, val);
+                                  },
+                                ),
+                              ),
+                              ExpansionTile(
+                                tilePadding: EdgeInsets.zero,
+                                title: const Text('展開完整 AI 執行指令全文'),
+                                children: [
+                                  Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                      border: Border.all(color: Theme.of(context).dividerColor),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: SelectableText(
+                                      (item['system_prompt'] ?? '').toString(),
+                                      style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
                   ),
               ],
             );

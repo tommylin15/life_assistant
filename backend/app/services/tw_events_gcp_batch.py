@@ -396,6 +396,7 @@ async def run_tw_events_gcp_batch(
     ai_res = await discovery_runner(
         system_prompt=active_prompt.system_prompt,
         user_prompt=user_prompt,
+        model=active_prompt.ai_model,
     )
     ai_model_used = ai_res.get("model")
 

@@ -36,6 +36,16 @@ class LifeReleaseNote {
 /// Never claim unrelated / unverified candidate fixes are production releases.
 const lifeReleaseNotes = <LifeReleaseNote>[
   LifeReleaseNote(
+    id: 'web-0.7.4-admin-gemini-model-selector',
+    version: '0.7.4',
+    publishedOn: '2026-12-02',
+    title: '管理中心支援批次 Gemini API 模型清單與切換設定',
+    changes: <String>[
+      '管理中心「AI 指令」分頁新增可用 Gemini API 模型清單顯示與各批次專用模型切換選單。',
+      '強化台灣活動探索來源清單與 HTTP 403/502 異常擷取規範。',
+    ],
+  ),
+  LifeReleaseNote(
     id: 'web-0.7.3-admin-tabs-and-source-stats',
     version: '0.7.3',
     publishedOn: '2026-12-02',

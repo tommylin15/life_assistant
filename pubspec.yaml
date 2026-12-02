@@ -1,7 +1,7 @@
 name: life_assistant
 description: Personal life management assistant app.
 publish_to: 'none'
-version: 0.7.3+11
+version: 0.7.4+12
 
 environment:
   sdk: ^3.13.3

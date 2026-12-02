@@ -60,6 +60,8 @@ class BatchPromptConfig(Base):
     batch_type: Mapped[str] = mapped_column(String(40), primary_key=True)
     version: Mapped[str] = mapped_column(String(64), nullable=False, default="v1")
     system_prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    # 管理者指定的 Gemini 模型名稱；若為 None 則由系統自動選擇最新穩定（非 Lite）模型
+    ai_model: Mapped[str | None] = mapped_column(String(120))
     updated_by: Mapped[str | None] = mapped_column(String(255))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

@@ -14,15 +14,17 @@ from app.db.session import get_db
 from app.errors import current_request_id
 from app.models.batch_report import BatchPromptConfig, BatchRunReport
 from app.models.execution_log import ExecutionLog
-from app.services.batch_prompts import BATCH_PROMPT_TITLES, get_active_prompt
+from app.services.batch_ai_client import list_available_gemini_models
+from app.services.batch_prompts import BATCH_PROMPT_TITLES, DEFAULT_PROMPTS, get_active_prompt
 
 router = APIRouter(prefix="/admin", tags=["admin-batch-reports"])
 
 
 class BatchPromptUpdateIn(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    system_prompt: str = Field(min_length=20, max_length=32000)
+    system_prompt: str | None = Field(default=None, min_length=20, max_length=32000)
     version: str | None = Field(default=None, min_length=1, max_length=64)
+    ai_model: str | None = Field(default=None, max_length=120)
 
 
 def _next_custom_version(current_version: str) -> str:
@@ -65,6 +67,7 @@ def _serialize_prompt(prompt_info) -> dict:
         "title": prompt_info.title,
         "version": prompt_info.version,
         "system_prompt": prompt_info.system_prompt,
+        "ai_model": prompt_info.ai_model,
         "is_custom": prompt_info.is_custom,
         "updated_at": prompt_info.updated_at.isoformat() if prompt_info.updated_at else None,
         "updated_by": prompt_info.updated_by,
@@ -94,13 +97,19 @@ async def list_batch_prompts(
     response: Response,
     db: AsyncSession = Depends(get_db),
 ):
-    """取得目前生效的完整 AI 執行指令清單（供 Admin 檢視與修正參考）。"""
+    """取得目前生效的完整 AI 執行指令與 Gemini 可用模型清單（供 Admin 檢視與切換）。"""
     items = []
     for bt in ("food_discounts", "tw_events"):
         active = await get_active_prompt(db, bt)
         items.append(_serialize_prompt(active))
+    model_catalog = await list_available_gemini_models()
     response.headers["Cache-Control"] = "no-store"
-    return {"items": items}
+    return {
+        "items": items,
+        "available_models": model_catalog["models"],
+        "auto_recommended_model": model_catalog["auto_recommended_model"],
+        "models_source": model_catalog["source"],
+    }
 
 
 @router.put("/batch-prompts/{batch_type}")
@@ -111,27 +120,40 @@ async def update_batch_prompt(
     user: dict = Depends(owner_only),
     db: AsyncSession = Depends(get_db),
 ):
-    """由 Admin 更新完整 AI 執行指令並寫入稽核紀錄。"""
+    """由 Admin 更新完整 AI 執行指令或指定 Gemini 模型並寫入稽核紀錄。"""
     if batch_type not in BATCH_PROMPT_TITLES:
         raise HTTPException(404, "unknown_batch_type")
+
+    has_prompt_update = body.system_prompt is not None
+    has_model_update = "ai_model" in body.model_fields_set
+    if not has_prompt_update and not has_model_update:
+        raise HTTPException(422, "missing_update_fields")
 
     now = datetime.now(timezone.utc)
     existing = await db.scalar(
         select(BatchPromptConfig).where(BatchPromptConfig.batch_type == batch_type)
     )
+    cleaned_model = (body.ai_model or "").strip() or None if has_model_update else None
+
     if existing is None:
-        new_version = body.version or "custom-v1"
+        new_version = body.version or ("custom-v1" if has_prompt_update else "default-v1")
         existing = BatchPromptConfig(
             batch_type=batch_type,
             version=new_version,
-            system_prompt=body.system_prompt,
+            system_prompt=body.system_prompt if has_prompt_update else DEFAULT_PROMPTS[batch_type],
+            ai_model=cleaned_model if has_model_update else None,
             updated_by=user.get("email") or user.get("sub"),
             updated_at=now,
         )
         db.add(existing)
     else:
-        existing.version = body.version or _next_custom_version(existing.version)
-        existing.system_prompt = body.system_prompt
+        if has_prompt_update:
+            existing.version = body.version or _next_custom_version(existing.version)
+            existing.system_prompt = body.system_prompt
+        elif body.version:
+            existing.version = body.version
+        if has_model_update:
+            existing.ai_model = cleaned_model
         existing.updated_by = user.get("email") or user.get("sub")
         existing.updated_at = now
 
@@ -146,7 +168,7 @@ async def update_batch_prompt(
             result="updated",
             entity_type="batch_prompt_configs",
             entity_id=batch_type,
-            summary=f"version={existing.version}",
+            summary=f"version={existing.version}, ai_model={existing.ai_model or 'auto'}",
             finished_at=now,
         )
     )

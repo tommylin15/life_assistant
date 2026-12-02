@@ -26,6 +26,7 @@ from app.api.curated import router as curated_router
 from app.api.curated_actions import router as curated_actions_router
 from app.api.food_discounts import router as food_discounts_router
 from app.api.ui_policies import router as ui_policies_router, feature_gate
+from app.api.admin_batch_reports import router as admin_batch_reports_router
 from app.api.release_notes import router as release_notes_router
 from fastapi import Depends
 from app.api.habits import router as habits_router
@@ -183,6 +184,7 @@ app.include_router(curated_router, prefix="/api/v1")
 app.include_router(curated_actions_router, prefix="/api/v1")
 app.include_router(food_discounts_router, prefix="/api/v1")
 app.include_router(ui_policies_router, prefix="/api/v1")
+app.include_router(admin_batch_reports_router, prefix="/api/v1")
 app.include_router(release_notes_router, prefix="/api/v1")
 
 

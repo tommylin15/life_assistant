@@ -1,0 +1,161 @@
+name: Deploy Batch Cloud Run Jobs & Scheduler
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_ref:
+        description: "指定後端容器映像檔（留空則沿用線上 life-assistant-api 目前映像檔）"
+        required: false
+        default: ""
+      run_smoke_now:
+        description: "部署後是否立即以 --dry-run 試跑一次驗證"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-batch-jobs-main
+  cancel-in-progress: true
+
+jobs:
+  deploy-batch-jobs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: dev-test
+    env:
+      GCP_PROJECT_ID: gen-lang-client-0593591102
+      GCP_REGION: us-central1
+      CLOUD_RUN_SERVICE: life-assistant-api
+      FOOD_BATCH_JOB: life-assistant-food-batch
+      TW_EVENTS_BATCH_JOB: life-assistant-tw-events-batch
+      FOOD_SCHEDULER_JOB: life-assistant-food-daily
+      TW_EVENTS_SCHEDULER_JOB: life-assistant-tw-events-daily
+      GCP_NETWORK: janusai-lake-poc
+      GCP_SUBNET: janusai-lake-poc-uscentral1
+      DATABASE_HOST: 10.42.0.5
+      DATABASE_PORT: "5432"
+      DATABASE_NAME: life_assistant
+      DATABASE_USER: life_assistant_user
+      DATABASE_SSLMODE: require
+      TW_PROXY_URL: https://tw-activity-proxy-2oo7qbkd5q-de.a.run.app
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          project_id: ${{ env.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Resolve live bundle, service account and container image
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(python scripts/resolve_life_bundle.py --mode preserve-live \
+            --project "$GCP_PROJECT_ID" --region "$GCP_REGION" \
+            --service "$CLOUD_RUN_SERVICE")"
+          [[ "$VERSION" =~ ^[1-9][0-9]*$ ]]
+          echo "LIFE_BUNDLE_VERSION=$VERSION" >> "$GITHUB_ENV"
+
+          RUNTIME_SA="$(gcloud run services describe "$CLOUD_RUN_SERVICE" \
+            --project "$GCP_PROJECT_ID" --region "$GCP_REGION" \
+            --format='value(spec.template.spec.serviceAccountName)')"
+          test -n "$RUNTIME_SA"
+          echo "RUNTIME_SA=$RUNTIME_SA" >> "$GITHUB_ENV"
+
+          IMAGE_REF="${{ inputs.image_ref }}"
+          if [ -z "$IMAGE_REF" ]; then
+            IMAGE_REF="$(gcloud run services describe "$CLOUD_RUN_SERVICE" \
+              --project "$GCP_PROJECT_ID" --region "$GCP_REGION" \
+              --format='value(spec.template.spec.containers[0].image)')"
+          fi
+          test -n "$IMAGE_REF"
+          echo "TARGET_IMAGE_REF=$IMAGE_REF" >> "$GITHUB_ENV"
+          echo "Resolved image=$IMAGE_REF runtime_sa=$RUNTIME_SA bundle=$VERSION"
+
+      - name: Deploy Cloud Run Jobs (Food Discounts & Taiwan Events)
+        shell: bash
+        run: |
+          set -euo pipefail
+          deploy_job() {
+            local job_name="$1"
+            local script_path="$2"
+            gcloud run jobs deploy "$job_name" \
+              --project "$GCP_PROJECT_ID" \
+              --region "$GCP_REGION" \
+              --image "$TARGET_IMAGE_REF" \
+              --service-account "$RUNTIME_SA" \
+              --command python \
+              --args "$script_path" \
+              --network "$GCP_NETWORK" \
+              --subnet "$GCP_SUBNET" \
+              --vpc-egress private-ranges-only \
+              --max-retries 1 \
+              --task-timeout 30m \
+              --memory 1Gi \
+              --cpu 1 \
+              --update-env-vars "DATABASE_HOST=$DATABASE_HOST,DATABASE_PORT=$DATABASE_PORT,DATABASE_NAME=$DATABASE_NAME,DATABASE_USER=$DATABASE_USER,DATABASE_SSLMODE=$DATABASE_SSLMODE,TW_PROXY_URL=$TW_PROXY_URL" \
+              --update-secrets "LIFE_ASSISTANT_BUNDLE=life-assistant-bundle:$LIFE_BUNDLE_VERSION,GEMINI_KEY_BUNDLE=gemini-key-bundle:latest" \
+              --quiet
+          }
+
+          deploy_job "$FOOD_BATCH_JOB" "scripts/run_food_discount_gcp_job.py"
+          deploy_job "$TW_EVENTS_BATCH_JOB" "scripts/run_tw_events_gcp_job.py"
+
+      - name: Configure Cloud Scheduler daily triggers (Asia/Taipei)
+        shell: bash
+        run: |
+          set -euo pipefail
+          upsert_scheduler() {
+            local sched_name="$1"
+            local cron_expr="$2"
+            local job_name="$3"
+            local target_uri="https://${GCP_REGION}-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/${GCP_PROJECT_ID}/jobs/${job_name}:run"
+
+            if gcloud scheduler jobs describe "$sched_name" \
+              --project "$GCP_PROJECT_ID" --location "$GCP_REGION" >/dev/null 2>&1; then
+              gcloud scheduler jobs update http "$sched_name" \
+                --project "$GCP_PROJECT_ID" \
+                --location "$GCP_REGION" \
+                --schedule "$cron_expr" \
+                --time-zone "Asia/Taipei" \
+                --uri "$target_uri" \
+                --http-method POST \
+                --oauth-service-account-email "$RUNTIME_SA" \
+                --quiet
+            else
+              gcloud scheduler jobs create http "$sched_name" \
+                --project "$GCP_PROJECT_ID" \
+                --location "$GCP_REGION" \
+                --schedule "$cron_expr" \
+                --time-zone "Asia/Taipei" \
+                --uri "$target_uri" \
+                --http-method POST \
+                --oauth-service-account-email "$RUNTIME_SA" \
+                --quiet
+            fi
+          }
+
+          upsert_scheduler "$TW_EVENTS_SCHEDULER_JOB" "0 4 * * *" "$TW_EVENTS_BATCH_JOB"
+          upsert_scheduler "$FOOD_SCHEDULER_JOB" "45 4 * * *" "$FOOD_BATCH_JOB"
+
+      - name: Optional dry-run verification
+        if: ${{ inputs.run_smoke_now }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gcloud run jobs execute "$TW_EVENTS_BATCH_JOB" \
+            --project "$GCP_PROJECT_ID" --region "$GCP_REGION" \
+            --args="scripts/run_tw_events_gcp_job.py,--dry-run" --wait
+          gcloud run jobs execute "$FOOD_BATCH_JOB" \
+            --project "$GCP_PROJECT_ID" --region "$GCP_REGION" \
+            --args="scripts/run_food_discount_gcp_job.py,--dry-run" --wait

@@ -52,4 +52,116 @@ void main() {
       [['enabled', 'all'], ['enabled', 'owner'], ['beta', 'owner']]);
     expect(find.text('測試中 · 僅管理員'), findsOneWidget);
   });
+
+  testWidgets('admin can view daily batch reports, blocked sources, suggestions and edit full prompt', (tester) async {
+    final batchApi = _BatchAdminApi();
+    await tester.pumpWidget(ProviderScope(overrides: [
+      platformApiProvider.overrideWithValue(batchApi),
+    ], child: const MaterialApp(home: AdminCenterPage())));
+    await tester.pumpAndSettle();
+
+    expect(find.text('GCP 每日批次報告（美食 / 活動）'), findsOneWidget);
+    expect(find.textContaining('新增 5 筆'), findsOneWidget);
+    expect(find.textContaining('阻擋 1 個來源'), findsOneWidget);
+    expect(find.text('有新 AI 指令建議'), findsOneWidget);
+
+    await tester.tap(find.text('2026-12-02 · 雙北 41 區美食優惠探索'));
+    await tester.pumpAndSettle();
+    expect(find.text('blocked.gov.tw (403)'), findsOneWidget);
+    expect(find.text('改採官方粉專來源作為替代'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('編輯指令'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.text('編輯指令').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('編輯指令').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '更新後的完整 AI 執行指令內容，涵蓋雙北 41 區與阻擋避讓規則。');
+    await tester.tap(find.text('儲存更新'));
+    await tester.pumpAndSettle();
+
+    expect(batchApi.savedPrompts['food_discounts'], '更新後的完整 AI 執行指令內容，涵蓋雙北 41 區與阻擋避讓規則。');
+  });
+}
+
+class _BatchAdminApi extends PlatformApi {
+  final Map<String, String> savedPrompts = {
+    'food_discounts': '原始完整美食探索 AI 指令內容，長度超過二十個字元。',
+  };
+
+  @override
+  Future<Map<String, dynamic>> get(String path) async {
+    if (path == '/admin/feature-rollouts') {
+      return {'features': []};
+    }
+    if (path == '/free-events/curated/status') {
+      return {'items': 12, 'last_updated_at': '2026-12-02T04:00:00+08:00'};
+    }
+    if (path.startsWith('/admin/batch-reports')) {
+      return {
+        'count': 1,
+        'items': [
+          {
+            'id': 'r1',
+            'batch_type': 'food_discounts',
+            'title': '雙北 41 區美食優惠探索',
+            'run_date': '2026-12-02',
+            'status': 'PARTIAL',
+            'new_items_count': 5,
+            'updated_items_count': 2,
+            'expired_items_count': 1,
+            'blocked_count': 1,
+            'blocked_sources': [
+              {
+                'domain': 'blocked.gov.tw',
+                'url': 'https://blocked.gov.tw/promo',
+                'status_code': 403,
+                'reason': 'HTTP_403_FORBIDDEN_AFTER_PROXY',
+                'route_used': 'TW_PROXY',
+              }
+            ],
+            'has_prompt_suggestion': true,
+            'suggested_prompt_changes': [
+              {
+                'title': '排除 blocked.gov.tw',
+                'reason': 'Proxy 仍回 403',
+                'suggested_instruction': '改採官方粉專來源作為替代',
+              }
+            ],
+            'ai_prompt_version': 'default-v1',
+            'ai_prompt_full': savedPrompts['food_discounts'],
+            'summary': '本次新增 5 筆，1 個來源被阻擋',
+          }
+        ],
+      };
+    }
+    if (path == '/admin/batch-prompts') {
+      return {
+        'items': [
+          {
+            'batch_type': 'food_discounts',
+            'title': '雙北 41 區美食優惠探索',
+            'version': 'default-v1',
+            'system_prompt': savedPrompts['food_discounts'],
+            'is_custom': false,
+          }
+        ],
+      };
+    }
+    throw StateError('Unexpected path: $path');
+  }
+
+  @override
+  Future<Map<String, dynamic>> put(String path, Map<String, dynamic> body) async {
+    expect(path, '/admin/batch-prompts/food_discounts');
+    savedPrompts['food_discounts'] = body['system_prompt'] as String;
+    return {
+      'batch_type': 'food_discounts',
+      'version': 'custom-v1',
+      'system_prompt': savedPrompts['food_discounts'],
+    };
+  }
 }

@@ -52,6 +52,36 @@ SOCIAL_OPENGRAPH_DOMAINS = {
 }
 
 
+DEFAULT_TW_PROXY_DOMAINS: Dict[str, Dict[str, str]] = {
+    "cloud.culture.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "文化部全國藝文活動開放資料端點"},
+    "media.taiwan.net.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "觀光署全國觀光活動ZIP資料端點"},
+    "fae.moa.gov.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_BLOCKED", "note": "農業部食農教育平台"},
+    "rse.ardswc.gov.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_BLOCKED", "note": "農社企暨農村好物網"},
+    "event.hchcc.gov.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_BLOCKED", "note": "新竹縣政府農業處"},
+    "eservices.taichung.gov.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "臺中市政府服務e櫃檯"},
+    "www.forest.gov.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "林業保育署"},
+    "www.tyfa.org.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_BLOCKED", "note": "桃園市農會"},
+    "www.hccg.gov.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_BLOCKED", "note": "新竹市政府"},
+    "ccl.taitung.gov.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_BLOCKED", "note": "臺東縣文化處"},
+    "culture.gov.taipei": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "臺北市政府文化局"},
+    "www.culture.ntpc.gov.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "新北市政府文化局"},
+    "travel.taichung.gov.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "臺中觀光旅遊網"},
+    "www.twtainan.net": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "台南旅遊網"},
+    "event.ner.gov.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "國立教育廣播電臺活動"},
+    "www.hakka.ntpc.gov.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "新北市政府客家局"},
+    "www.agriculture.ntpc.gov.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "新北市政府農業局"},
+    "ntpc-farming.com": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "新北農業"},
+    "kktix.cc": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "KKTIX"},
+    "eventgo.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "EventGo"},
+    "ezgo.ardswc.gov.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "農村易遊網"},
+    "www.tyfa.com.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "桃園市農會官方網站"},
+    "www.ardswc.gov.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "農村水保署官網"},
+    "tourism.hccg.gov.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "新竹市官方觀光旅遊網"},
+}
+
+BLOCKED_HTTP_STATUSES = frozenset({403, 429, 502, 503, 504})
+
+
 class TWRequestRouter:
     def __init__(
         self,
@@ -64,9 +94,12 @@ class TWRequestRouter:
         self.proxy_url = proxy_url
         self.routes: Dict[str, Dict[str, Any]] = {}
         self._cached_token: Optional[str] = None
+        self.blocked_log: list[Dict[str, Any]] = []
         self.load_cache()
 
     def load_cache(self) -> None:
+        # 無狀態容器環境（例如 Cloud Run Job）可能沒有 config/ 或 Drive 路徑，先載入內建台灣 Proxy 網域清單作為基底
+        self.routes = {k: dict(v) for k, v in DEFAULT_TW_PROXY_DOMAINS.items()}
         path_to_read = None
         if self.cache_path.exists():
             path_to_read = self.cache_path
@@ -77,33 +110,32 @@ class TWRequestRouter:
             try:
                 with open(path_to_read, "r", encoding="utf-8") as f:
                     data = json.load(f)
-                    self.routes = data.get("routes", {})
+                    loaded = data.get("routes", {})
+                    if isinstance(loaded, dict):
+                        self.routes.update(loaded)
             except Exception as e:
                 logger.warning(f"Failed to load routing cache from {path_to_read}: {e}")
-                self.routes = {}
-        else:
-            self.routes = {}
 
     def save_cache(self) -> None:
         data = {
             "version": "1.0",
             "routes": self.routes,
         }
-        # Save local
+        # 儲存至本地快取（容器唯讀環境若失敗僅記錄 warning，不影響批次執行）
         try:
             self.cache_path.parent.mkdir(parents=True, exist_ok=True)
             with open(self.cache_path, "w", encoding="utf-8") as f:
                 json.dump(data, f, ensure_ascii=False, indent=2)
         except Exception as e:
-            logger.warning(f"Failed to save local routing cache to {self.cache_path}: {e}")
+            logger.debug(f"Skip local routing cache save to {self.cache_path}: {e}")
 
-        # Save to Drive if available
+        # 僅在本地開發且 Drive 掛載路徑實際存在時同步，Cloud Run 容器內完全略過
         if self.drive_sync_path and self.drive_sync_path.parent.exists():
             try:
                 with open(self.drive_sync_path, "w", encoding="utf-8") as f:
                     json.dump(data, f, ensure_ascii=False, indent=2)
             except Exception as e:
-                logger.warning(f"Failed to sync routing cache to Drive: {e}")
+                logger.debug(f"Skip routing cache sync to Drive: {e}")
 
     def is_proxy_required(self, domain: str) -> bool:
         norm_domain = domain.lower().strip()
@@ -142,7 +174,42 @@ class TWRequestRouter:
             logger.debug(f"[ROUTER] Could not obtain metadata identity token: {e}")
         return None
 
-    def request(
+    def _build_headers(self, domain: str, headers: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+        default_ua = (
+            SOCIAL_CRAWLER_USER_AGENT
+            if domain in SOCIAL_OPENGRAPH_DOMAINS
+            else DEFAULT_USER_AGENT
+        )
+        req_headers = {"User-Agent": default_ua}
+        if headers:
+            req_headers.update(headers)
+        return req_headers
+
+    def _record_blocked(
+        self,
+        *,
+        domain: str,
+        url: str,
+        status_code: Optional[int],
+        reason: str,
+        route_used: str,
+        error: str = "",
+        blocked_log: Optional[list[Dict[str, Any]]] = None,
+    ) -> Dict[str, Any]:
+        entry = {
+            "domain": domain,
+            "url": url,
+            "status_code": status_code,
+            "reason": reason,
+            "route_used": route_used,
+            "error": error[:300] if error else "",
+        }
+        target_log = blocked_log if blocked_log is not None else self.blocked_log
+        if not any(item.get("url") == url and item.get("reason") == reason for item in target_log):
+            target_log.append(entry)
+        return entry
+
+    def _request_with_route(
         self,
         url: str,
         method: str = "GET",
@@ -152,23 +219,15 @@ class TWRequestRouter:
         allow_proxy: bool = True,
         stream: bool = False,
         **kwargs: Any,
-    ) -> requests.Response:
+    ) -> tuple[requests.Response, str]:
         parsed = urlparse(url)
         domain = parsed.netloc.split(":")[0].lower()
+        req_headers = self._build_headers(domain, headers)
 
-        default_ua = (
-            SOCIAL_CRAWLER_USER_AGENT
-            if domain in SOCIAL_OPENGRAPH_DOMAINS
-            else DEFAULT_USER_AGENT
-        )
-        req_headers = {"User-Agent": default_ua}
-        if headers:
-            req_headers.update(headers)
-
-        # 1. Check if domain is already marked for Taiwan Proxy
+        # 1. 若網域已標記需走台灣 Proxy，直接透過 Cloud Run / Cloud Function Proxy 請求
         if allow_proxy and self.is_proxy_required(domain):
-            logger.info(f"[ROUTER] Domain '{domain}' is cached as TW_PROXY; routing directly via Cloud Function...")
-            return self._call_proxy(
+            logger.info(f"[ROUTER] Domain '{domain}' is cached as TW_PROXY; routing via Taiwan Proxy...")
+            resp = self._call_proxy(
                 target_url=url,
                 method=method,
                 headers=req_headers,
@@ -176,8 +235,9 @@ class TWRequestRouter:
                 stream=stream,
                 **kwargs,
             )
+            return resp, "TW_PROXY"
 
-        # 2. Try direct connection with bounded timeout
+        # 2. 先以有限超時嘗試直連，若遇 403 或逾時／連線錯誤再自動改走台灣 Proxy
         try:
             logger.debug(f"[ROUTER] Attempting direct {method} to {url} (timeout={direct_timeout}s)...")
             resp = requests.request(
@@ -188,7 +248,6 @@ class TWRequestRouter:
                 stream=stream,
                 **kwargs,
             )
-            # If 403 and overseas restriction suspected
             if resp.status_code == 403 and allow_proxy:
                 logger.warning(f"[ROUTER] Direct request to {domain} returned 403, attempting proxy fallback...")
                 proxy_resp = self._call_proxy(
@@ -201,14 +260,14 @@ class TWRequestRouter:
                 )
                 if proxy_resp.status_code < 400:
                     self.mark_route(domain, "TW_PROXY", "OVERSEAS_403_BLOCKED", "Auto-learned by router")
-                    return proxy_resp
-            return resp
+                return proxy_resp, "TW_PROXY"
+            return resp, "DIRECT"
         except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
             if not allow_proxy:
                 raise
 
             reason = "OVERSEAS_CONNECTION_TIMEOUT" if isinstance(exc, requests.exceptions.Timeout) else "OVERSEAS_CONNECTION_ERROR"
-            logger.warning(f"[ROUTER] Direct request to {domain} failed ({reason}), falling back to Taiwan Cloud Function...")
+            logger.warning(f"[ROUTER] Direct request to {domain} failed ({reason}), falling back to Taiwan Proxy...")
             proxy_resp = self._call_proxy(
                 target_url=url,
                 method=method,
@@ -219,7 +278,94 @@ class TWRequestRouter:
             )
             if proxy_resp.status_code < 400:
                 self.mark_route(domain, "TW_PROXY", reason, "Auto-learned by router")
-            return proxy_resp
+            return proxy_resp, "TW_PROXY"
+
+    def request(
+        self,
+        url: str,
+        method: str = "GET",
+        headers: Optional[Dict[str, str]] = None,
+        timeout: float = 30.0,
+        direct_timeout: float = 5.0,
+        allow_proxy: bool = True,
+        stream: bool = False,
+        **kwargs: Any,
+    ) -> requests.Response:
+        resp, _ = self._request_with_route(
+            url=url,
+            method=method,
+            headers=headers,
+            timeout=timeout,
+            direct_timeout=direct_timeout,
+            allow_proxy=allow_proxy,
+            stream=stream,
+            **kwargs,
+        )
+        return resp
+
+    def fetch_with_audit(
+        self,
+        url: str,
+        method: str = "GET",
+        headers: Optional[Dict[str, str]] = None,
+        timeout: float = 30.0,
+        direct_timeout: float = 5.0,
+        allow_proxy: bool = True,
+        blocked_log: Optional[list[Dict[str, Any]]] = None,
+        **kwargs: Any,
+    ) -> tuple[Optional[requests.Response], Dict[str, Any]]:
+        """執行連線並回傳路由與阻擋稽核資訊，確保單一來源被擋不會中斷整個批次。"""
+        parsed = urlparse(url)
+        domain = parsed.netloc.split(":")[0].lower()
+        route_used = "TW_PROXY" if (allow_proxy and self.is_proxy_required(domain)) else "DIRECT"
+        try:
+            resp, route_used = self._request_with_route(
+                url=url,
+                method=method,
+                headers=headers,
+                timeout=timeout,
+                direct_timeout=direct_timeout,
+                allow_proxy=allow_proxy,
+                **kwargs,
+            )
+        except Exception as exc:
+            entry = self._record_blocked(
+                domain=domain,
+                url=url,
+                status_code=None,
+                reason=type(exc).__name__,
+                route_used=route_used,
+                error=str(exc),
+                blocked_log=blocked_log,
+            )
+            return None, {"blocked": True, **entry}
+
+        if resp.status_code in BLOCKED_HTTP_STATUSES or resp.status_code >= 400:
+            reason = f"HTTP_{resp.status_code}"
+            if resp.status_code == 403:
+                reason = "HTTP_403_FORBIDDEN_AFTER_PROXY" if route_used == "TW_PROXY" else "HTTP_403_FORBIDDEN"
+            elif resp.status_code == 429:
+                reason = "HTTP_429_RATE_LIMITED"
+            entry = self._record_blocked(
+                domain=domain,
+                url=url,
+                status_code=resp.status_code,
+                reason=reason,
+                route_used=route_used,
+                error=f"HTTP {resp.status_code}",
+                blocked_log=blocked_log,
+            )
+            return resp, {"blocked": True, **entry}
+
+        return resp, {
+            "blocked": False,
+            "domain": domain,
+            "url": url,
+            "status_code": resp.status_code,
+            "reason": "OK",
+            "route_used": route_used,
+            "error": "",
+        }
 
     def _call_proxy(
         self,

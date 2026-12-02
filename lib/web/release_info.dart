@@ -36,6 +36,16 @@ class LifeReleaseNote {
 /// Never claim unrelated / unverified candidate fixes are production releases.
 const lifeReleaseNotes = <LifeReleaseNote>[
   LifeReleaseNote(
+    id: 'web-0.7.2-admin-gcp-batch-reports',
+    version: '0.7.2',
+    publishedOn: '2026-12-02',
+    title: '管理中心新增 GCP 每日批次報告與 AI 指令管理',
+    changes: <String>[
+      '管理中心新增美食優惠與台灣活動之每日 GCP 批次報告（含新增筆數、被阻擋來源與新建議 AI 指令）。',
+      '管理中心提供完整 AI 執行指令檢視、一鍵複製與即時微調更新功能。',
+    ],
+  ),
+  LifeReleaseNote(
     id: 'web-0.7.1-food-home-and-line',
     version: '0.7.1',
     title: '首頁自訂美食優惠與 LINE 助手介接',

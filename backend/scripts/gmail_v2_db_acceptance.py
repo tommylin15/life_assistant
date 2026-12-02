@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config import settings
 
-EXPECTED_HEAD = "20261101_0026"
+EXPECTED_HEAD = "20261202_0027"
 EXPECTED_COLUMNS = {
     "food_discounts": {
         "candidate_key", "city", "district", "merchant", "category",

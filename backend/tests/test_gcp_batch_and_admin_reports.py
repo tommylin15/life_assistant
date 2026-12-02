@@ -18,7 +18,11 @@ from app.models.batch_report import BatchPromptConfig, BatchRunReport
 from app.models.curated import CuratedActivity
 from app.models.execution_log import ExecutionLog
 from app.models.food_discount import FoodDiscount
-from app.services.batch_ai_client import _resolve_gemini_api_key, extract_gemini_key_from_bundle
+from app.services.batch_ai_client import (
+    _resolve_gemini_api_key,
+    extract_gemini_key_from_bundle,
+    select_latest_stable_non_lite_model,
+)
 from app.services.food_discount_gcp_batch import run_food_discount_gcp_batch
 from app.services.tw_events_gcp_batch import run_tw_events_gcp_batch
 from app.services.tw_request_router import TWRequestRouter
@@ -67,6 +71,25 @@ class GeminiKeyBundleTests(unittest.TestCase):
             clear=False,
         ):
             self.assertEqual(_resolve_gemini_api_key(), "AIzaFromBundle")
+
+    def test_select_latest_stable_non_lite_model_prefers_gemini4_hydrogen_and_excludes_lite(self):
+        models = [
+            {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/gemini-3.8-flash", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/gemini-4-hydrogen-preview", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/gemini-4-hydrogen", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/gemini-4-neon", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/gemini-4-future-embed", "supportedGenerationMethods": ["embedContent"]},
+        ]
+        self.assertEqual(select_latest_stable_non_lite_model(models), "gemini-4-hydrogen")
+
+        # 若無 Gemini 4，應選最新穩定非 lite 的 3.8-flash，而不是 3.5-flash-lite
+        only_3 = [
+            {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/gemini-3.8-flash", "supportedGenerationMethods": ["generateContent"]},
+        ]
+        self.assertEqual(select_latest_stable_non_lite_model(only_3), "gemini-3.8-flash")
 
 
 class TWRequestRouterAuditTests(unittest.TestCase):

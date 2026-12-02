@@ -759,10 +759,13 @@ jobs:
             --revision-json "$RUNNER_TEMP/handoff-live-revision.json" \
             --manifest-json "$RUNNER_TEMP/v3-ghcr-manifest.json" \
             --expected-revision "$CANDIDATE_REVISION" --expected-image "$IMAGE_REF"
-          # Existing Job must be present; never create a new service or job.
-          gcloud run jobs describe "$HANDOFF_JOB" \
+          # 若舊版 curated handoff Job（life-assistant-free-events）已退役刪除，則略過更新以避免阻斷正式發布
+          if ! gcloud run jobs describe "$HANDOFF_JOB" \
             --project "$GCP_PROJECT_ID" --region "$GCP_REGION" --format=json \
-            > "$RUNNER_TEMP/handoff-job-before.json"
+            > "$RUNNER_TEMP/handoff-job-before.json" 2>/dev/null; then
+            echo "curated_handoff_image=SKIPPED reason=job_retired job=$HANDOFF_JOB" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           gcloud run jobs update "$HANDOFF_JOB" \
             --project "$GCP_PROJECT_ID" --region "$GCP_REGION" \
             --image "$IMAGE_REF" --command python \

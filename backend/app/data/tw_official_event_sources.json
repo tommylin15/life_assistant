@@ -258,17 +258,27 @@
       "format": "auto"
     },
     {
-      "source_key": "b-ntpc-hakka-fb",
-      "name": "新北市客家局（官網＋新北市客家局FB雙入口）",
-      "url": "https://www.hakka.ntpc.gov.tw/ | https://www.facebook.com/ntpchakka",
+      "source_key": "b-ntpc-hakka",
+      "name": "新北市政府客家事務局",
+      "url": "https://www.hakka.ntpc.gov.tw/",
       "category": "地方政府客家局",
       "priority": "P1",
-      "format": "auto"
+      "format": "auto",
+      "search_note": "官方FB粉專僅供 Google 搜尋參考：https://www.facebook.com/ntpchakka"
     },
     {
-      "source_key": "b-ntpc-agri-fb",
-      "name": "新北市農業局（官網＋來去農家DO一日＋稼日蒔光FB雙入口）",
-      "url": "https://www.agriculture.ntpc.gov.tw/ | https://ntpc-farming.com/calendar/ | https://www.facebook.com/agr.ntpc",
+      "source_key": "b-ntpc-agri",
+      "name": "新北市政府農業局",
+      "url": "https://www.agriculture.ntpc.gov.tw/",
+      "category": "地方政府農業局",
+      "priority": "P1",
+      "format": "auto",
+      "search_note": "官方FB粉專僅供 Google 搜尋參考：https://www.facebook.com/agr.ntpc"
+    },
+    {
+      "source_key": "b-ntpc-farming",
+      "name": "新北市來去農家DO一日",
+      "url": "https://ntpc-farming.com/calendar/",
       "category": "地方政府農業局",
       "priority": "P1",
       "format": "auto"
@@ -370,22 +380,6 @@
       "format": "auto"
     },
     {
-      "source_key": "b-ntpc-hakka-fb",
-      "name": "新北市客家局（官網＋FB粉專雙入口）",
-      "url": "https://www.hakka.ntpc.gov.tw/",
-      "category": "地方政府官方＋粉專",
-      "priority": "P1",
-      "format": "auto"
-    },
-    {
-      "source_key": "b-ntpc-agri-fb",
-      "name": "新北市農業局（官網＋農遊網＋稼日蒔光FB）",
-      "url": "https://www.agriculture.ntpc.gov.tw/",
-      "category": "地方政府官方＋粉專",
-      "priority": "P1",
-      "format": "auto"
-    },
-    {
       "source_key": "b-tc-library",
       "name": "臺中市立圖書館活動資訊",
       "url": "https://www.library.taichung.gov.tw/active/Index?Parser=9,3,39,27,,,,2",
@@ -421,22 +415,6 @@
       "source_key": "b-tc-library",
       "name": "臺中市立圖書館",
       "url": "https://www.library.taichung.gov.tw/active/Index?Parser=9%2C3%2C39%2C27%2C%2C%2C%2C2",
-      "category": "B類輪巡官網",
-      "priority": "P1",
-      "format": "auto"
-    },
-    {
-      "source_key": "b-ntpc-hakka-fb",
-      "name": "新北市客家事務局 Facebook",
-      "url": "https://www.facebook.com/ntpchakka",
-      "category": "B類輪巡官網",
-      "priority": "P1",
-      "format": "auto"
-    },
-    {
-      "source_key": "b-ntpc-agri-fb",
-      "name": "新北市農業局稼日蒔光 Facebook",
-      "url": "https://www.facebook.com/agr.ntpc",
       "category": "B類輪巡官網",
       "priority": "P1",
       "format": "auto"

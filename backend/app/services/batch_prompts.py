@@ -23,9 +23,12 @@ def _load_official_sources_summary_block() -> str:
         sources = data.get("sources") or []
         lines = []
         for idx, s in enumerate(sources, 1):
-            lines.append(
+            line = (
                 f"{idx}. [{s.get('priority', 'P1')}] {s.get('name', '')} ({s.get('category', '')}): {s.get('url', '')}"
             )
+            if s.get("search_note"):
+                line += f"（{s['search_note']}）"
+            lines.append(line)
         return "\n".join(lines)
     except Exception:
         return "（官網來源清單讀取失敗）"
@@ -78,6 +81,10 @@ TW_EVENTS_DEFAULT_PROMPT = (
 """
     + _load_official_sources_summary_block()
     + """
+
+【來源阻擋與異常處理規範】
+- 若清單中任一網站或開放資料 API 回傳 HTTP 403（如 cloud.culture.tw、media.taiwan.net.tw、ezgo.ardswc.gov.tw 等），請改用 Google 搜尋（例如搭配 site: 語法或搜尋該機關最新活動名稱與『2026 活動』）或改由 data.gov.tw、opendata.culture.tw 頁面摘要擷取活動資訊，不得因單一來源被擋而略過該機關之活動探索。
+- 當指定活動專站（如 www.designexpo.org.tw）回傳 HTTP 502 等伺服器暫時性錯誤時，請直接從 Google 搜尋結果中擷取該活動之官方公告、展期與免費入場／優惠資訊，並照常產出結構化活動資料。
 
 【探索範圍、檔案下載解析與篩選標準】
 1. 對象：上述指定清單中之中央／地方政府、農會、文化局、觀光署與公開平台活動（展覽、市集、講座、親子體驗、音樂會、贈品兌換、限額報名活動）。

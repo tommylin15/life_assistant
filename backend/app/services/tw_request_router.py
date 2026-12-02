@@ -77,6 +77,12 @@ DEFAULT_TW_PROXY_DOMAINS: Dict[str, Dict[str, str]] = {
     "www.tyfa.com.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "桃園市農會官方網站"},
     "www.ardswc.gov.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "農村水保署官網"},
     "tourism.hccg.gov.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "新竹市官方觀光旅遊網"},
+    "www.twrr.ndc.gov.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_BLOCKED", "note": "國發會地方創生網"},
+    "agriculture.hsinchu.gov.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "新竹縣政府農業處"},
+    "www.pthg.gov.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "屏東縣政府官網"},
+    "www.kinmen.gov.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "金門縣政府官網"},
+    "serv.gcis.nat.gov.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "經濟部商業發展署商圈與市集"},
+    "www.beclass.com": {"route": "TW_PROXY", "reason": "OVERSEAS_BLOCKED", "note": "BeClass 活動報名平台"},
 }
 
 BLOCKED_HTTP_STATUSES = frozenset({403, 429, 502, 503, 504})

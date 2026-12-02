@@ -444,6 +444,12 @@ class GCPBatchAndAdminMockedTests(IsolatedAsyncioTestCase):
         self.assertGreaterEqual(len(OFFICIAL_EVENT_SOURCES), 50)
         self.assertIn("ezgo.ardswc.gov.tw", TW_EVENTS_DEFAULT_PROMPT)
         self.assertIn("農業易遊網農遊行事曆", TW_EVENTS_DEFAULT_PROMPT)
+        self.assertIn("回傳 HTTP 403", TW_EVENTS_DEFAULT_PROMPT)
+        self.assertIn("回傳 HTTP 502", TW_EVENTS_DEFAULT_PROMPT)
+        self.assertIn("官方FB粉專僅供 Google 搜尋參考：https://www.facebook.com/ntpchakka", TW_EVENTS_DEFAULT_PROMPT)
+        for src in OFFICIAL_EVENT_SOURCES:
+            self.assertNotIn("|", src["url"])
+            self.assertNotIn("facebook.com", src["url"])
 
         # 驗證記憶體內 ZIP（含 JSON）解析
         buf = io.BytesIO()

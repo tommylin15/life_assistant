@@ -11,6 +11,10 @@ on:
         description: "部署後是否立即以 --dry-run 試跑一次驗證"
         type: boolean
         default: false
+      configure_scheduler:
+        description: "是否由 CI 建立/更新 Cloud Scheduler（需 cloudscheduler.jobs.create 權限）"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -112,6 +116,7 @@ jobs:
           deploy_job "$TW_EVENTS_BATCH_JOB" "scripts/run_tw_events_gcp_job.py"
 
       - name: Configure Cloud Scheduler daily triggers (Asia/Taipei)
+        if: ${{ inputs.configure_scheduler }}
         shell: bash
         run: |
           set -euo pipefail

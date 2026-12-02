@@ -98,8 +98,6 @@ class TWRequestRouter:
         self.load_cache()
 
     def load_cache(self) -> None:
-        # 無狀態容器環境（例如 Cloud Run Job）可能沒有 config/ 或 Drive 路徑，先載入內建台灣 Proxy 網域清單作為基底
-        self.routes = {k: dict(v) for k, v in DEFAULT_TW_PROXY_DOMAINS.items()}
         path_to_read = None
         if self.cache_path.exists():
             path_to_read = self.cache_path
@@ -111,10 +109,13 @@ class TWRequestRouter:
                 with open(path_to_read, "r", encoding="utf-8") as f:
                     data = json.load(f)
                     loaded = data.get("routes", {})
-                    if isinstance(loaded, dict):
-                        self.routes.update(loaded)
+                    self.routes = dict(loaded) if isinstance(loaded, dict) else {}
             except Exception as e:
                 logger.warning(f"Failed to load routing cache from {path_to_read}: {e}")
+                self.routes = {}
+        else:
+            # 無狀態容器環境（例如 Cloud Run Job）無本機與 Drive 快取檔時，載入內建台灣 Proxy 網域清單
+            self.routes = {k: dict(v) for k, v in DEFAULT_TW_PROXY_DOMAINS.items()}
 
     def save_cache(self) -> None:
         data = {

@@ -31,6 +31,7 @@ from scripts.reconcile_projects_status_default import (
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 PREVIOUS_RELEASE_REVISION = "20261012_0018"
 LEGACY_DIRECT_RELEASE_REVISIONS = {
+    "20261202_0027",  # batch_run_reports & batch_prompt_configs before ai_model column
     "20261030_0025",  # existing LINE capture schema before additive food_discounts
     "20261101_0026",
     "20261030_0025",

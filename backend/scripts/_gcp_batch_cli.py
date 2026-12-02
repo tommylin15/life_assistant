@@ -80,3 +80,63 @@ def run_batch_entrypoint(
 ) -> int:
     args = parse_batch_cli_args(description)
     return asyncio.run(_execute_runner(runner, args))
+
+
+async def _execute_combined_runners(
+    runners: list[tuple[str, Callable[..., Awaitable[BatchRunReport]]]],
+    args: argparse.Namespace,
+) -> int:
+    target_date = date.fromisoformat(args.date) if args.date else None
+    results: list[dict] = []
+    has_failure = False
+    try:
+        for label, runner in runners:
+            try:
+                async with SessionLocal() as db:
+                    report = await runner(
+                        db,
+                        run_date=target_date,
+                        force_discovery=args.force_discovery,
+                        dry_run=args.dry_run,
+                        trigger_source=args.trigger_source,
+                    )
+                    results.append(
+                        {
+                            "label": label,
+                            "batch_id": report.batch_id,
+                            "batch_type": report.batch_type,
+                            "run_date": report.run_date.isoformat(),
+                            "status": report.status,
+                            "new_items_count": report.new_items_count,
+                            "updated_items_count": report.updated_items_count,
+                            "expired_items_count": report.expired_items_count,
+                            "blocked_count": report.blocked_count,
+                            "has_prompt_suggestion": report.has_prompt_suggestion,
+                            "summary": report.summary,
+                        }
+                    )
+                    if report.status == "FAIL":
+                        has_failure = True
+            except Exception as exc:
+                # 單一子批次發生未預期例外時記錄錯誤，確保後續子批次仍繼續執行
+                logging.exception("Combined batch sub-task '%s' failed", label)
+                has_failure = True
+                results.append(
+                    {
+                        "label": label,
+                        "status": "FAIL",
+                        "error": f"{type(exc).__name__}: {exc}",
+                    }
+                )
+        print(json.dumps({"results": results}, ensure_ascii=False))
+        return 1 if has_failure else 0
+    finally:
+        await engine.dispose()
+
+
+def run_combined_batch_entrypoint(
+    description: str,
+    runners: list[tuple[str, Callable[..., Awaitable[BatchRunReport]]]],
+) -> int:
+    args = parse_batch_cli_args(description)
+    return asyncio.run(_execute_combined_runners(runners, args))

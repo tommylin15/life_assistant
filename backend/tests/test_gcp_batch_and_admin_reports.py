@@ -395,6 +395,46 @@ class GCPBatchAndAdminMockedTests(IsolatedAsyncioTestCase):
             self.assertEqual(put_res.json()["version"], "custom-v1")
             self.assertEqual(put_res.json()["system_prompt"], new_prompt)
 
+    async def test_combined_batch_isolates_subtask_failures(self):
+        from scripts import _gcp_batch_cli
+
+        calls: list[str] = []
+
+        class _FakeCtx:
+            async def __aenter__(self):
+                return AsyncMock()
+
+            async def __aexit__(self, *args):
+                return False
+
+        async def fail_first(db, **kwargs):
+            calls.append("tw_events")
+            raise RuntimeError("simulated tw_events outage")
+
+        async def succeed_second(db, **kwargs):
+            calls.append("food_discounts")
+            return BatchRunReport(
+                id="rep-food",
+                batch_type="food_discounts",
+                run_date=date(2026, 12, 2),
+                batch_id="FOOD-GCP-20261202",
+                status="PASS",
+                trigger_source="cloud_scheduler",
+                started_at=datetime(2026, 12, 2, 4, 0, tzinfo=TAIPEI),
+                summary="OK",
+            )
+
+        args = SimpleNamespace(date=None, force_discovery=False, dry_run=True, trigger_source="cloud_scheduler")
+        with patch.object(_gcp_batch_cli, "SessionLocal", return_value=_FakeCtx()), patch.object(
+            _gcp_batch_cli, "engine", SimpleNamespace(dispose=AsyncMock())
+        ):
+            code = await _gcp_batch_cli._execute_combined_runners(
+                [("tw_events", fail_first), ("food_discounts", succeed_second)],
+                args,
+            )
+        self.assertEqual(calls, ["tw_events", "food_discounts"])
+        self.assertEqual(code, 1)
+
 
 @unittest.skipUnless(HAS_AIOSQLITE, "aiosqlite + sqlite3 required")
 class GCPBatchAndAdminReportTests(IsolatedAsyncioTestCase):

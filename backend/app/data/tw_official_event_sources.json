@@ -1,0 +1,445 @@
+{
+  "version": "2026-12-02",
+  "sources": [
+    {
+      "source_key": "culture-detail",
+      "name": "文化部全國藝文活動開放資料",
+      "url": "https://cloud.culture.tw/frontsite/trans/SearchShowAction.do?method=doFindTypeJ&category=all",
+      "category": "官方開放資料",
+      "priority": "P0",
+      "format": "json"
+    },
+    {
+      "source_key": "tdx-tourism-json",
+      "name": "觀光署全國觀光活動開放資料(JSON)",
+      "url": "https://media.taiwan.net.tw/XMLReleaseALL_public/activity_C_f.json",
+      "category": "官方開放資料",
+      "priority": "P0",
+      "format": "json"
+    },
+    {
+      "source_key": "src-0001",
+      "name": "農業易遊網農遊行事曆",
+      "url": "https://ezgo.ardswc.gov.tw/zh-tw/events/2026/10/",
+      "category": "農業部系統",
+      "priority": "P0",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0002",
+      "name": "農業部食農教育活動資訊",
+      "url": "https://fae.moa.gov.tw/theme_list.php?sub_theme=event_info&theme=news",
+      "category": "農業部平台",
+      "priority": "P0",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0003",
+      "name": "觀光署全國觀光活動資料",
+      "url": "https://data.gov.tw/dataset/7778",
+      "category": "政府開放資料",
+      "priority": "P0",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0004",
+      "name": "國發會地方創生資訊共享交流",
+      "url": "https://www.twrr.ndc.gov.tw/",
+      "category": "國發會",
+      "priority": "P0-發現",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0005",
+      "name": "臺北花博農民市集",
+      "url": "https://expofarmersmarket.taipei/weekly-theme.php",
+      "category": "臺北市政府/農會",
+      "priority": "P0",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0006",
+      "name": "農社企暨農村好物網",
+      "url": "https://www.ardswc.gov.tw/Home/News/news_list",
+      "category": "農業部系統",
+      "priority": "P1-發現",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0008",
+      "name": "基隆市政府產業發展處",
+      "url": "https://www.klcg.gov.tw/tw/economy",
+      "category": "地方政府",
+      "priority": "P0",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0014",
+      "name": "新竹市購物節",
+      "url": "https://shopping.hccg.gov.tw/activity-instructions",
+      "category": "市府活動專站",
+      "priority": "P1",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0018",
+      "name": "南投縣政府農業處",
+      "url": "https://www.nantou.gov.tw/big5/bureau/index.php?dptid=376480000au140000",
+      "category": "地方政府",
+      "priority": "P0",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0019",
+      "name": "南投世界茶業博覽會",
+      "url": "https://www.ntteaexpo.com.tw/TW",
+      "category": "年度活動專站",
+      "priority": "P0",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0022",
+      "name": "嘉義市政府建設處",
+      "url": "https://economic.chiayi.gov.tw/",
+      "category": "地方政府",
+      "priority": "P0",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0029",
+      "name": "連江縣文化馬祖社區學",
+      "url": "https://matsucc.gov.tw/%E7%A4%BE%E5%8D%80%E5%AD%B8/",
+      "category": "地方文化部門",
+      "priority": "P1-發現",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0030",
+      "name": "新竹縣政府農業處",
+      "url": "https://agriculture.hsinchu.gov.tw/",
+      "category": "地方政府",
+      "priority": "P0",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0031",
+      "name": "宜蘭縣政府農業處",
+      "url": "https://agri.e-land.gov.tw/default.aspx",
+      "category": "地方政府",
+      "priority": "P0",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0032",
+      "name": "宜蘭勁好玩活動年曆",
+      "url": "https://travel.yilan.gov.tw/zh-tw/events/2026/",
+      "category": "地方觀光資訊",
+      "priority": "P0",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0033",
+      "name": "屏東縣政府農業處訊息活動",
+      "url": "https://www.pthg.gov.tw/plancib/News.aspx?n=58095AAF9E209D72&sms=99D1E844C61E2667",
+      "category": "地方政府",
+      "priority": "P1",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0034",
+      "name": "金門縣政府活動快訊",
+      "url": "https://www.kinmen.gov.tw/News.aspx?PageSize=100&n=DA8E453757095F53&page=1&sms=A2C62D68901B977C",
+      "category": "地方政府",
+      "priority": "P0",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0036",
+      "name": "文化部藝文活動開放資料",
+      "url": "https://opendata.culture.tw/frontsite/openData/detail?datasetId=302",
+      "category": "文化部／政府開放資料",
+      "priority": "P0",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0037",
+      "name": "農業部林業及自然保育署活動行事曆",
+      "url": "https://www.forest.gov.tw/Apply/calendar",
+      "category": "農業部林業及自然保育署",
+      "priority": "P0",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0038",
+      "name": "客家委員會客家文化發展中心",
+      "url": "https://thcdc.hakka.gov.tw/onlineservice/",
+      "category": "客家委員會所屬",
+      "priority": "P0",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0039",
+      "name": "經濟部商業發展署商圈與市集",
+      "url": "https://serv.gcis.nat.gov.tw/district/10000",
+      "category": "經濟部商業發展署",
+      "priority": "P1",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0040",
+      "name": "原住民族委員會原住民族日",
+      "url": "https://www.cip.gov.tw/zh-tw/news/data-list/B54B5C7E1E0F994024D9297F76FF137E/index.html?cumid=B54B5C7E1E0F994024D9297F76FF137E",
+      "category": "原住民族委員會",
+      "priority": "P1",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0041",
+      "name": "教育部青年發展署活動",
+      "url": "https://www.yda.gov.tw/",
+      "category": "教育部青年發展署",
+      "priority": "P1",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0027",
+      "name": "臺東縣政府觀光活動年曆",
+      "url": "https://tour.taitung.gov.tw/zh-tw/event-calendar/2026",
+      "category": "臺東縣政府",
+      "priority": "P0",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0042",
+      "name": "2026台灣設計展官方活動站",
+      "url": "https://www.designexpo.org.tw/designexpo/zh-TW/visit",
+      "category": "經濟部產業發展署／桃園市政府",
+      "priority": "P0",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0043",
+      "name": "臺中市圓滿戶外劇場活動消息",
+      "url": "https://fa.culture.taichung.gov.tw/latestevent/index-1.asp?Parser=10%2C4%2C13%2C%2C%2C%2C2110",
+      "category": "臺中市文化局",
+      "priority": "P0",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0044",
+      "name": "花蓮旅遊網年度活動年曆",
+      "url": "https://hualien.travel/zh-tw/events/2026/",
+      "category": "花蓮縣政府觀光系統",
+      "priority": "P0",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0045",
+      "name": "文化部文化幣活動與市集",
+      "url": "https://twcp.moc.gov.tw/prec-u/",
+      "category": "文化部",
+      "priority": "P1-發現",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0046",
+      "name": "臺中國際花毯節官方網站",
+      "url": "https://www.flowercarpet.tw/news.php",
+      "category": "臺中市政府觀光旅遊局",
+      "priority": "P0",
+      "format": "auto"
+    },
+    {
+      "source_key": "b-ner-events",
+      "name": "國立教育廣播電臺活動報名網",
+      "url": "https://event.ner.gov.tw/",
+      "category": "教育部所屬機關",
+      "priority": "P0",
+      "format": "auto"
+    },
+    {
+      "source_key": "b-ntpc-hakka-fb",
+      "name": "新北市客家局（官網＋新北市客家局FB雙入口）",
+      "url": "https://www.hakka.ntpc.gov.tw/ | https://www.facebook.com/ntpchakka",
+      "category": "地方政府客家局",
+      "priority": "P1",
+      "format": "auto"
+    },
+    {
+      "source_key": "b-ntpc-agri-fb",
+      "name": "新北市農業局（官網＋來去農家DO一日＋稼日蒔光FB雙入口）",
+      "url": "https://www.agriculture.ntpc.gov.tw/ | https://ntpc-farming.com/calendar/ | https://www.facebook.com/agr.ntpc",
+      "category": "地方政府農業局",
+      "priority": "P1",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0047",
+      "name": "臺中市政府服務e櫃檯",
+      "url": "https://eservices.taichung.gov.tw/",
+      "category": "地方政府數位局",
+      "priority": "P1",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0048",
+      "name": "林業及自然保育署全球資訊網",
+      "url": "https://www.forest.gov.tw/",
+      "category": "中央農業部機關",
+      "priority": "P1",
+      "format": "auto"
+    },
+    {
+      "source_key": "src-0049",
+      "name": "新竹市官方觀光旅遊網",
+      "url": "https://tourism.hccg.gov.tw/",
+      "category": "地方政府城銷處",
+      "priority": "P1",
+      "format": "auto"
+    },
+    {
+      "source_key": "culture-detail",
+      "name": "文化部活動詳細資料",
+      "url": "https://data.gov.tw/dataset/10045",
+      "category": "官方開放資料",
+      "priority": "P0",
+      "format": "auto"
+    },
+    {
+      "source_key": "eventgo",
+      "name": "EventGo",
+      "url": "https://eventgo.tw/",
+      "category": "第三方聚合探索",
+      "priority": "P1",
+      "format": "auto"
+    },
+    {
+      "source_key": "beclass",
+      "name": "BeClass",
+      "url": "https://www.beclass.com/default.php?name=ShowList",
+      "category": "第三方主辦報名平台",
+      "priority": "P0",
+      "format": "auto"
+    },
+    {
+      "source_key": "yii",
+      "name": "小藝行事曆",
+      "url": "https://yii.tw/events",
+      "category": "第三方聚合探索",
+      "priority": "P2",
+      "format": "auto"
+    },
+    {
+      "source_key": "accupass",
+      "name": "ACCUPASS",
+      "url": "https://www.accupass.com/",
+      "category": "第三方票務報名平台",
+      "priority": "P0",
+      "format": "auto"
+    },
+    {
+      "source_key": "kktix",
+      "name": "KKTIX",
+      "url": "https://kktix.cc/",
+      "category": "第三方票務報名平台",
+      "priority": "P0",
+      "format": "auto"
+    },
+    {
+      "source_key": "fa-songshan",
+      "name": "臺北市松山區農會（官網＋官方FB）",
+      "url": "https://www.ssfa.org.tw/article/1/1",
+      "category": "具名農會官方來源",
+      "priority": "P1",
+      "format": "auto"
+    },
+    {
+      "source_key": "fa-tyfa",
+      "name": "桃園市農會（跨農會活動訊息）",
+      "url": "https://www.tyfa.com.tw/article.php?cid=44&lang=tw&tb=2",
+      "category": "具名農會官方來源",
+      "priority": "P1",
+      "format": "auto"
+    },
+    {
+      "source_key": "fa-chutang",
+      "name": "彰化縣竹塘鄉農會（活動消息）",
+      "url": "https://www.chu.org.tw/front/news1.php?ky=1934&new=0&pi=0",
+      "category": "具名農會官方來源",
+      "priority": "P1",
+      "format": "auto"
+    },
+    {
+      "source_key": "b-ntpc-hakka-fb",
+      "name": "新北市客家局（官網＋FB粉專雙入口）",
+      "url": "https://www.hakka.ntpc.gov.tw/",
+      "category": "地方政府官方＋粉專",
+      "priority": "P1",
+      "format": "auto"
+    },
+    {
+      "source_key": "b-ntpc-agri-fb",
+      "name": "新北市農業局（官網＋農遊網＋稼日蒔光FB）",
+      "url": "https://www.agriculture.ntpc.gov.tw/",
+      "category": "地方政府官方＋粉專",
+      "priority": "P1",
+      "format": "auto"
+    },
+    {
+      "source_key": "b-tc-library",
+      "name": "臺中市立圖書館活動資訊",
+      "url": "https://www.library.taichung.gov.tw/active/Index?Parser=9,3,39,27,,,,2",
+      "category": "地方政府圖書館",
+      "priority": "P1",
+      "format": "auto"
+    },
+    {
+      "source_key": "b-ntpc-library",
+      "name": "新北市立圖書館活動資訊",
+      "url": "https://www.library.ntpc.gov.tw/",
+      "category": "地方政府圖書館",
+      "priority": "P1",
+      "format": "auto"
+    },
+    {
+      "source_key": "b-ntpc-library",
+      "name": "新北市立圖書館活動報名",
+      "url": "https://atpass.ntpclib.gov.tw/activities/detail?cntId=9af3c52d6a254c06a3a91893cf747674&svcId=8e109e8bb57a4b44b21e31c34db87dba",
+      "category": "B類輪巡官網",
+      "priority": "P1",
+      "format": "auto"
+    },
+    {
+      "source_key": "b-tn-childcare",
+      "name": "臺南市育兒資源網",
+      "url": "https://childcare.tainan.gov.tw/ParentingAct",
+      "category": "B類輪巡官網",
+      "priority": "P1",
+      "format": "auto"
+    },
+    {
+      "source_key": "b-tc-library",
+      "name": "臺中市立圖書館",
+      "url": "https://www.library.taichung.gov.tw/active/Index?Parser=9%2C3%2C39%2C27%2C%2C%2C%2C2",
+      "category": "B類輪巡官網",
+      "priority": "P1",
+      "format": "auto"
+    },
+    {
+      "source_key": "b-ntpc-hakka-fb",
+      "name": "新北市客家事務局 Facebook",
+      "url": "https://www.facebook.com/ntpchakka",
+      "category": "B類輪巡官網",
+      "priority": "P1",
+      "format": "auto"
+    },
+    {
+      "source_key": "b-ntpc-agri-fb",
+      "name": "新北市農業局稼日蒔光 Facebook",
+      "url": "https://www.facebook.com/agr.ntpc",
+      "category": "B類輪巡官網",
+      "priority": "P1",
+      "format": "auto"
+    }
+  ]
+}

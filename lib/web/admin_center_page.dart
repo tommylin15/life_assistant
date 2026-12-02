@@ -40,65 +40,95 @@ class AdminCenterPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final rollouts = ref.watch(_adminRollouts);
-    return Scaffold(
-      appBar: AppBar(title: const Text('管理中心')),
-      body: rollouts.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, __) => const Center(child: Text('管理員授權不足或設定讀取失敗')),
-        data: (data) => ListView(
-          padding: const EdgeInsets.all(16),
+    return DefaultTabController(
+      length: 3,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('管理中心'),
+          bottom: const TabBar(
+            tabs: [
+              Tab(icon: Icon(Icons.tune), text: '功能開放'),
+              Tab(icon: Icon(Icons.assessment_outlined), text: '批次報告'),
+              Tab(icon: Icon(Icons.smart_toy_outlined), text: 'AI 指令'),
+            ],
+          ),
+        ),
+        body: TabBarView(
           children: [
-            Text('功能開放', style: Theme.of(context).textTheme.headlineSmall),
-            const Text('調整各功能的使用範圍；未開放的功能不會出現在一般使用者畫面。'),
-            // Retired curated/events is a compatibility key, not a
-            // public feature users can reach through current navigation.
-            for (final dynamic feature in (data['features'] as List))
-              if (feature['key'] != 'events')
-                ListTile(
-                  title: Text(feature['title'].toString()),
-                  subtitle: Text(rolloutStatusText(Map<String, dynamic>.from(feature as Map))),
-                  trailing: PopupMenuButton<String>(
-                    tooltip: '調整開放狀態',
-                    onSelected: (selection) async {
-                      final parts = selection.split('/');
-                      final status = parts.first;
-                      final audience = parts.length == 2 ? parts.last : feature['audience'];
-                      try {
-                        await ref.read(platformApiProvider).put('/admin/feature-rollouts', {
-                          'key': feature['key'],
-                          'status': status,
-                          'audience': audience,
-                          'expected_revision': feature['revision'],
-                        });
-                        ref.invalidate(_adminRollouts);
-                        ref.invalidate(effectiveFeaturesProvider);
-                      } catch (_) {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('修改失敗：權限、發版門檻或版本衝突')),
-                          );
-                        }
-                      }
-                    },
-                    itemBuilder: (_) => <String, String>{
-                      if (feature['public_capable'] != false) 'enabled/all': '開放給所有使用者',
-                      'enabled/owner': '開放給管理員',
-                      'beta/owner': '測試（管理員）',
-                      'hidden': '隱藏',
-                      'maintenance': '維護中',
-                    }
-                        .entries
-                        .map((entry) => PopupMenuItem(value: entry.key, child: Text(entry.value)))
-                        .toList(),
-                  ),
-                ),
-            const Divider(),
-            Text('活動精選池：統計', style: Theme.of(context).textTheme.titleMedium),
-            const _ActivityAdmin(),
-            const Divider(height: 32),
-            const _BatchReportsSection(),
-            const Divider(height: 32),
-            const _BatchPromptsSection(),
+            // 分頁 1：功能開放與活動池統計
+            rollouts.when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (_, __) => const Center(child: Text('管理員授權不足或設定讀取失敗')),
+              data: (data) => ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Text('功能開放', style: Theme.of(context).textTheme.headlineSmall),
+                  const Text('調整各功能的使用範圍；未開放的功能不會出現在一般使用者畫面。'),
+                  // Retired curated/events is a compatibility key, not a
+                  // public feature users can reach through current navigation.
+                  for (final dynamic feature in (data['features'] as List))
+                    if (feature['key'] != 'events')
+                      ListTile(
+                        title: Text(feature['title'].toString()),
+                        subtitle: Text(
+                          rolloutStatusText(Map<String, dynamic>.from(feature as Map)),
+                        ),
+                        trailing: PopupMenuButton<String>(
+                          tooltip: '調整開放狀態',
+                          onSelected: (selection) async {
+                            final parts = selection.split('/');
+                            final status = parts.first;
+                            final audience =
+                                parts.length == 2 ? parts.last : feature['audience'];
+                            try {
+                              await ref.read(platformApiProvider).put('/admin/feature-rollouts', {
+                                'key': feature['key'],
+                                'status': status,
+                                'audience': audience,
+                                'expected_revision': feature['revision'],
+                              });
+                              ref.invalidate(_adminRollouts);
+                              ref.invalidate(effectiveFeaturesProvider);
+                            } catch (_) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('修改失敗：權限、發版門檻或版本衝突')),
+                                );
+                              }
+                            }
+                          },
+                          itemBuilder: (_) => <String, String>{
+                            if (feature['public_capable'] != false)
+                              'enabled/all': '開放給所有使用者',
+                            'enabled/owner': '開放給管理員',
+                            'beta/owner': '測試（管理員）',
+                            'hidden': '隱藏',
+                            'maintenance': '維護中',
+                          }
+                              .entries
+                              .map(
+                                (entry) =>
+                                    PopupMenuItem(value: entry.key, child: Text(entry.value)),
+                              )
+                              .toList(),
+                        ),
+                      ),
+                  const Divider(),
+                  Text('活動精選池：統計', style: Theme.of(context).textTheme.titleMedium),
+                  const _ActivityAdmin(),
+                ],
+              ),
+            ),
+            // 分頁 2：GCP 每日批次報告（含指定官網抓取與檔案下載解析狀況）
+            ListView(
+              padding: const EdgeInsets.all(16),
+              children: const [_BatchReportsSection()],
+            ),
+            // 分頁 3：完整 AI 執行指令檢視與線上調整
+            ListView(
+              padding: const EdgeInsets.all(16),
+              children: const [_BatchPromptsSection()],
+            ),
           ],
         ),
       ),
@@ -229,6 +259,15 @@ class _BatchReportCard extends StatelessWidget {
         .map((e) => Map<String, dynamic>.from(e as Map))
         .toList();
     final fullPrompt = (report['ai_prompt_full'] ?? '').toString();
+    final details = report['details'] is Map
+        ? Map<String, dynamic>.from(report['details'] as Map)
+        : <String, dynamic>{};
+    final sourceResults = (details['source_results'] as List? ?? const [])
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
+    final formatStats = details['format_stats'] is Map
+        ? Map<String, dynamic>.from(details['format_stats'] as Map)
+        : <String, dynamic>{};
 
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
@@ -278,6 +317,58 @@ class _BatchReportCard extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Text((report['summary'] ?? '').toString()),
           ),
+          if (sourceResults.isNotEmpty || formatStats.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '指定官網抓取與檔案下載解析狀況'
+                '（檢查 ${details['sources_checked'] ?? sourceResults.length} 站 · '
+                '成功 ${details['sources_succeeded'] ?? 0} 站）',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            ),
+            if (formatStats.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  for (final entry in formatStats.entries)
+                    Chip(
+                      visualDensity: VisualDensity.compact,
+                      label: Text('${entry.key.toUpperCase()}: ${entry.value} 站'),
+                    ),
+                ],
+              ),
+            ],
+            if (sourceResults.isNotEmpty)
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: Text('展開逐站抓取與解析明細（${sourceResults.length} 站）'),
+                children: [
+                  for (final sr in sourceResults)
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        sr['status'] == 'OK' ? Icons.check_circle : Icons.error_outline,
+                        color: sr['status'] == 'OK' ? Colors.green : Colors.orange,
+                        size: 18,
+                      ),
+                      title: Text(
+                        '${sr['name'] ?? sr['url']} · ${sr['format'] ?? 'auto'} · ${sr['status']}',
+                      ),
+                      subtitle: Text(
+                        '路由：${sr['route_used'] ?? 'DIRECT'} · '
+                        '解析筆數：${sr['records_extracted'] ?? 0}'
+                        '${(sr['error'] ?? '').toString().isNotEmpty ? ' · 錯誤：${sr['error']}' : ''}\n'
+                        '${sr['url'] ?? ''}',
+                      ),
+                    ),
+                ],
+              ),
+          ],
           const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerLeft,

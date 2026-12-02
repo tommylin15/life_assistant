@@ -60,6 +60,10 @@ void main() {
     ], child: const MaterialApp(home: AdminCenterPage())));
     await tester.pumpAndSettle();
 
+    // 切換到「批次報告」Tab
+    await tester.tap(find.text('批次報告'));
+    await tester.pumpAndSettle();
+
     expect(find.text('GCP 每日批次報告（美食 / 活動）'), findsOneWidget);
     expect(find.textContaining('新增 5 筆'), findsOneWidget);
     expect(find.textContaining('阻擋 1 個來源'), findsOneWidget);
@@ -67,16 +71,15 @@ void main() {
 
     await tester.tap(find.text('2026-12-02 · 雙北 41 區美食優惠探索'));
     await tester.pumpAndSettle();
+    expect(find.textContaining('檢查 2 站 · 成功 1 站'), findsOneWidget);
+    expect(find.text('JSON: 1 站'), findsOneWidget);
     expect(find.text('blocked.gov.tw (403)'), findsOneWidget);
     expect(find.text('改採官方粉專來源作為替代'), findsOneWidget);
 
-    await tester.scrollUntilVisible(
-      find.text('編輯指令'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.ensureVisible(find.text('編輯指令').first);
+    // 切換到「AI 指令」Tab
+    await tester.tap(find.text('AI 指令'));
     await tester.pumpAndSettle();
+
     await tester.tap(find.text('編輯指令').first);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '更新後的完整 AI 執行指令內容，涵蓋雙北 41 區與阻擋避讓規則。');
@@ -134,6 +137,22 @@ class _BatchAdminApi extends PlatformApi {
             'ai_prompt_version': 'default-v1',
             'ai_prompt_full': savedPrompts['food_discounts'],
             'summary': '本次新增 5 筆，1 個來源被阻擋',
+            'details': {
+              'sources_checked': 2,
+              'sources_succeeded': 1,
+              'format_stats': {'json': 1},
+              'source_results': [
+                {
+                  'name': '文化部開放資料',
+                  'url': 'https://cloud.culture.tw/events.json',
+                  'format': 'json',
+                  'route_used': 'TW_PROXY',
+                  'status': 'OK',
+                  'records_extracted': 12,
+                  'error': '',
+                }
+              ],
+            },
           }
         ],
       };

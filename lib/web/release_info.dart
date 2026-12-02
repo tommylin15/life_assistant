@@ -36,6 +36,16 @@ class LifeReleaseNote {
 /// Never claim unrelated / unverified candidate fixes are production releases.
 const lifeReleaseNotes = <LifeReleaseNote>[
   LifeReleaseNote(
+    id: 'web-0.7.3-admin-tabs-and-source-stats',
+    version: '0.7.3',
+    publishedOn: '2026-12-02',
+    title: '管理中心分頁優化與官網來源下載解析追蹤',
+    changes: <String>[
+      '管理中心整理為「功能開放」、「批次報告」、「AI 指令」三個獨立分頁，操作更精簡清晰。',
+      '批次報告新增指定官網抓取與開放資料（ZIP/XLSX/CSV/JSON）下載解析狀況明細。',
+    ],
+  ),
+  LifeReleaseNote(
     id: 'web-0.7.2-admin-gcp-batch-reports',
     version: '0.7.2',
     publishedOn: '2026-12-02',

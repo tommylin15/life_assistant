@@ -435,6 +435,32 @@ class GCPBatchAndAdminMockedTests(IsolatedAsyncioTestCase):
         self.assertEqual(calls, ["tw_events", "food_discounts"])
         self.assertEqual(code, 1)
 
+    def test_official_sources_loaded_into_prompt_and_archive_parsers_work(self):
+        import io
+        import zipfile
+        from app.services.batch_prompts import TW_EVENTS_DEFAULT_PROMPT
+        from app.services.tw_events_gcp_batch import OFFICIAL_EVENT_SOURCES, extract_source_payload_summary
+
+        self.assertGreaterEqual(len(OFFICIAL_EVENT_SOURCES), 50)
+        self.assertIn("ezgo.ardswc.gov.tw", TW_EVENTS_DEFAULT_PROMPT)
+        self.assertIn("農業易遊網農遊行事曆", TW_EVENTS_DEFAULT_PROMPT)
+
+        # 驗證記憶體內 ZIP（含 JSON）解析
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("events.json", '[{"title": "測試市集", "startDate": "2026-12-10"}]')
+        zip_res = extract_source_payload_summary("https://example.gov.tw/events.zip", buf.getvalue(), "application/zip")
+        self.assertEqual(zip_res["format"], "zip")
+        self.assertEqual(zip_res["records_extracted"], 1)
+        self.assertIn("測試市集", zip_res["summary"])
+
+        # 驗證記憶體內 CSV 解析
+        csv_bytes = "活動名稱,地點\n冬至市集,台北市\n".encode("utf-8")
+        csv_res = extract_source_payload_summary("https://example.gov.tw/events.csv", csv_bytes, "text/csv")
+        self.assertEqual(csv_res["format"], "csv")
+        self.assertEqual(csv_res["records_extracted"], 1)
+        self.assertIn("冬至市集", csv_res["summary"])
+
 
 @unittest.skipUnless(HAS_AIOSQLITE, "aiosqlite + sqlite3 required")
 class GCPBatchAndAdminReportTests(IsolatedAsyncioTestCase):

@@ -84,7 +84,7 @@ jobs:
           echo "TARGET_IMAGE_REF=$IMAGE_REF" >> "$GITHUB_ENV"
           echo "Resolved image=$IMAGE_REF runtime_sa=$RUNTIME_SA bundle=$VERSION"
 
-      - name: Deploy Cloud Run Job (Unified Daily Batch: Taiwan Events + Food Discounts)
+      - name: "Deploy Cloud Run Job (Unified Daily Batch: Taiwan Events + Food Discounts)"
         shell: bash
         run: |
           set -euo pipefail

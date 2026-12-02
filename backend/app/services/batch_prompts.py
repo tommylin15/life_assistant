@@ -1,6 +1,8 @@
 """批次探索完整 AI 執行指令定義與資料庫設定讀取。"""
 from dataclasses import dataclass
 from datetime import datetime
+import json
+from pathlib import Path
 from typing import Literal
 
 from sqlalchemy import select
@@ -9,6 +11,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.batch_report import BatchPromptConfig
 
 BatchType = Literal["food_discounts", "tw_events"]
+_SOURCES_JSON_PATH = Path(__file__).resolve().parents[1] / "data" / "tw_official_event_sources.json"
+
+
+def _load_official_sources_summary_block() -> str:
+    """從打包進容器的官網來源清單載入指定探索網站與網址明細，嵌入 AI 指令供檢視與執行參考。"""
+    if not _SOURCES_JSON_PATH.exists():
+        return "（尚未載入官網來源清單，請以中央文化部、觀光署與各縣市政府官網為主）"
+    try:
+        data = json.loads(_SOURCES_JSON_PATH.read_text(encoding="utf-8"))
+        sources = data.get("sources") or []
+        lines = []
+        for idx, s in enumerate(sources, 1):
+            lines.append(
+                f"{idx}. [{s.get('priority', 'P1')}] {s.get('name', '')} ({s.get('category', '')}): {s.get('url', '')}"
+            )
+        return "\n".join(lines)
+    except Exception:
+        return "（官網來源清單讀取失敗）"
 
 FOOD_DISCOUNT_DEFAULT_PROMPT = """你現在是「雙北 41 區美食優惠探索與效期總排程」的自動化資料蒐集與驗證代理。
 請嚴格遵守以下規範，僅回傳合法的 JSON 陣列（不要附加多餘解釋文字）：
@@ -50,18 +70,25 @@ FOOD_DISCOUNT_DEFAULT_PROMPT = """你現在是「雙北 41 區美食優惠探索
 - date_basis: 例如 "EXPLICIT_END_DATE" 或 "NO_END_DATE_7D_REFRESH"
 """
 
-TW_EVENTS_DEFAULT_PROMPT = """你現在是「台灣活動探索與免費／高價值優惠精選」的自動化資料蒐集與驗證代理。
-請根據官方網站抓取摘要與 Google 搜尋結果，僅回傳合法的 JSON 陣列（不要附加多餘解釋文字）：
+TW_EVENTS_DEFAULT_PROMPT = (
+    """你現在是「台灣活動探索與免費／高價值優惠精選」的自動化資料蒐集與驗證代理。
+請根據程式抓取之指定網站（含 HTML 網頁與自動下載解析之 ZIP / JSON / CSV / XLSX 開放資料檔案）摘要與 Google 搜尋結果，僅回傳合法的 JSON 陣列（不要附加多餘解釋文字）：
 
-【探索範圍與篩選標準】
-1. 對象：全台各縣市政府文化局／觀光局、文化部、農業部、觀光署、博物館、圖書館與公私協力主辦之免費或高性價比公開活動（展覽、市集、講座、親子體驗、音樂會、贈品兌換、限額報名活動）。
-2. 嚴禁偽造：沒有明確活動日期、地點、報名截止時間或費用的資訊，必須維持 null 或誠實標註 "unknown"，不可自行推算或編造名額與費用。
-3. 重要度（importance_star）僅允許 1、3、5：
+【指定探索網站與開放資料來源清單（每日依此清單透過台灣 Proxy 抓取與下載解析）】
+"""
+    + _load_official_sources_summary_block()
+    + """
+
+【探索範圍、檔案下載解析與篩選標準】
+1. 對象：上述指定清單中之中央／地方政府、農會、文化局、觀光署與公開平台活動（展覽、市集、講座、親子體驗、音樂會、贈品兌換、限額報名活動）。
+2. 檔案下載與解析：程式已支援自動從上述官網與開放資料入口下載 ZIP / JSON / CSV / XLSX 檔案並於記憶體解析摘要；請優先採信上述官方檔案與原頁擷取結果，並視需要搭配 Google Search 補充主辦方具名活動細節。
+3. 嚴禁偽造：沒有明確活動日期、地點、報名截止時間或費用的資訊，必須維持 null 或誠實標註 "unknown"，不可自行推算或編造名額與費用。
+4. 重要度（importance_star）僅允許 1、3、5：
    - 5：高價值／大型官方指標活動、免費高價值體驗或明確限額贈禮。
    - 3：一般優質縣市藝文活動、市集、講座。
    - 1：例行性或資訊較精簡之區域活動。
-4. 機會類型（opportunity_type）僅允許："一般活動"、"報名"、"限額優惠"。
-5. 驗證狀態（verification_status）：若直接來自官網公告且欄位齊全可標註 "pending_review" 或 "verified"，不確定則標註 "unknown"。
+5. 機會類型（opportunity_type）僅允許："一般活動"、"報名"、"限額優惠"。
+6. 驗證狀態（verification_status）：若直接來自官網公告且欄位齊全可標註 "pending_review" 或 "verified"，不確定則標註 "unknown"。
 
 【JSON 輸出格式】
 每筆物件必須包含以下欄位（日期時間為 ISO8601 +08:00 或 YYYY-MM-DD，缺值填 null）：
@@ -90,6 +117,7 @@ TW_EVENTS_DEFAULT_PROMPT = """你現在是「台灣活動探索與免費／高�
 - evidence_summary: 一句話精簡摘要與來源依據（不可為空）
 - verification_status: "unknown" | "pending_review" | "verified"
 """
+)
 
 BATCH_PROMPT_TITLES: dict[str, str] = {
     "food_discounts": "雙北 41 區美食優惠探索",

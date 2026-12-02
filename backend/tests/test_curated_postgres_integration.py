@@ -88,7 +88,6 @@ class CuratedPostgresTests(unittest.IsolatedAsyncioTestCase):
             "city": city, "starts_on": "2097-01-01"}]})
         async with self.sessions() as db:
             await ingest_curated_batch(fresh, Response(), db=db)
-            from datetime import date, datetime, timedelta, timezonetime
             second = await list_curated(Response(), _user={}, db=db,
                 entry="explore", limit=1, offset=1, city=city, category=None,
                 starts_from=None, as_of=datetime.fromisoformat(first["snapshot"]))

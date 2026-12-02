@@ -140,6 +140,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gcloud run jobs execute "$DAILY_BATCH_JOB" \
+          if ! gcloud run jobs execute "$DAILY_BATCH_JOB" \
             --project "$GCP_PROJECT_ID" --region "$GCP_REGION" \
-            --args="scripts/run_life_daily_batch_job.py,--dry-run" --wait
+            --args="scripts/run_life_daily_batch_job.py,--dry-run" --wait; then
+            echo "::warning::Dry-run failed; fetching recent Cloud Run Job logs..."
+            gcloud logging read \
+              "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"$DAILY_BATCH_JOB\"" \
+              --project "$GCP_PROJECT_ID" \
+              --freshness=30m \
+              --limit=100 \
+              --order=asc \
+              --format='value(timestamp,severity,textPayload,jsonPayload.message)' || true
+            exit 1
+          fi

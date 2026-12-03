@@ -20,10 +20,13 @@ PROMPT="執行 @life-project 的 life_assistantGPT 唯一正式「雙北41區美
   2. 依『探索輪替計畫』對指定行政區執行 P0 手搖飲與國民美食補充搜尋。
   3. 嚴格門檻：凡公開來源明示買一送一或折幅>=20%之情報，應完整收錄（免逐店核實，保留來源 URL 與未核實揭露），嚴禁在取得多筆合格優惠時僅挑選 1 筆即終止。新增候選嚴守 V1.3.2 第十二章契約，僅寫入 A:AF、AH、AJ:AL，絕不覆寫 AG2/AI2 ARRAYFORMULA 錨點。
 四、母表公式驗證與交換池（交接資料）READY 寫入：更新搜尋紀錄、雙北41區覆蓋、批次紀錄與試行紀錄 Doc，讀回驗證『總排程測試』C10=0；依固定 25 個業務欄位計算 Canonical SHA-256 content_hash，保護既有未變動 ACKED 列，將新增或狀態變更列標記 READY 寫入『美食優惠｜交接資料.xlsx』。
-五、串接 Life 入庫與回寫 ACK：執行 .venv/bin/python scripts/run_tw_food_discount_batch.py --stage-handoff --sync-db --upload-gdrive 完成 PostgreSQL food_discounts 入庫，將交換池 READY 更新回寫為 ACKED（CREATED/UPDATED/UNCHANGED）與 life_ack_at_tpe 並同步回 Google Drive，逐鍵讀回驗證 READY=0、ERROR=0。"
+五、串接 Life 入庫與回寫 ACK：執行 .venv/bin/python scripts/run_tw_food_discount_batch.py --stage-handoff --sync-db --upload-gdrive 完成 PostgreSQL food_discounts 入庫，將交換池 READY 更新回寫為 ACKED（CREATED/UPDATED/UNCHANGED）與 life_ack_at_tpe 並同步回 Google Drive，逐鍵讀回驗證 READY=0、ERROR=0。
+六、回寫新版管理中心：執行 .venv/bin/python scripts/report_local_batch_to_admin.py --batch-type food_discounts --batch-id FOOD-LOCAL-$(TZ=Asia/Taipei date +%Y%m%d) --status <PASS|PARTIAL|FAIL> --new-count <N> --updated-count <N> --expired-count <N> --unchanged-count <N> --blocked-count <N> --blocked-sources-json '<JSON>' --ai-model 'Gemini 4 Hydrogen (Low)' --ai-prompt-file /tmp/tw_food_discount_prompt_latest.txt --summary '<量化結報摘要>'，將當日排程結果與完整 AI 指示寫入管理中心資料庫。"
+
+printf '%s\n' "${PROMPT}" > /tmp/tw_food_discount_prompt_latest.txt
 
 echo "=== [2/2] Launching Food Discount Discovery Batch Runner ==="
 exec /mnt/stateful_partition/antigravity/.local/bin/agy \
-  --model "Gemini 3.8 Flash (Medium)" \
+  --model "Gemini 4 Hydrogen (Low)" \
   --dangerously-skip-permissions \
   --print="${PROMPT}"

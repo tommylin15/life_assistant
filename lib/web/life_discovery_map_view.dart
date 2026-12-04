@@ -9,6 +9,20 @@ import 'platform_api.dart';
 import 'session_identity.dart';
 import 'task_api.dart';
 
+String _precisionLabel(String? precision, {bool multiVenue = false}) {
+  final base = switch (precision) {
+    'exact_address' => '精準門牌',
+    'venue_poi' => '場館地標',
+    'multi_venue_primary' => '多場地主會場',
+    'district_centroid' => '行政區概略位置',
+    _ => '待定位',
+  };
+  if (multiVenue && precision != 'multi_venue_primary') {
+    return '$base（多場地活動）';
+  }
+  return base;
+}
+
 final mapConfigProvider = FutureProvider<Map<String, dynamic>>((ref) {
   if (ref.watch(sessionIdentityProvider) == null) {
     throw StateError('Authentication required');
@@ -122,20 +136,6 @@ class _LifeDiscoveryMapViewState extends ConsumerState<LifeDiscoveryMapView> {
         );
       }
     });
-  }
-
-  static String _precisionLabel(String? precision, {bool multiVenue = false}) {
-    final base = switch (precision) {
-      'exact_address' => '精準門牌',
-      'venue_poi' => '場館地標',
-      'multi_venue_primary' => '多場地主會場',
-      'district_centroid' => '行政區概略位置',
-      _ => '待定位',
-    };
-    if (multiVenue && precision != 'multi_venue_primary') {
-      return '$base（多場地活動）';
-    }
-    return base;
   }
 
   Future<void> _showUnmappedDialog(
@@ -703,7 +703,7 @@ class _PointDetailPanel extends ConsumerWidget {
                         ),
                       ),
                       Text(
-                        '${_LifeDiscoveryMapViewState._precisionLabel(p['geo_precision']?.toString())} · 此地點共 ${items.length} 筆',
+                        '${_precisionLabel(p['geo_precision']?.toString())} · 此地點共 ${items.length} 筆',
                         style: theme.textTheme.bodySmall,
                       ),
                     ],

@@ -6,43 +6,38 @@ import 'package:flutter/material.dart';
 
 import 'google_maps_canvas_contract.dart';
 
-@JS('lifeAssistantGoogleMaps.createContainer')
-external JSObject _gmCreateContainer(JSNumber viewId);
+@JS()
+extension type _GoogleMapsBridge._(JSObject _) implements JSObject {
+  external JSObject createContainer(JSNumber viewId);
+  external void mount(
+    JSNumber viewId,
+    JSString configJson,
+    JSString pointsJson,
+    JSString? selectedPointId,
+    JSFunction onSelectPoint,
+    JSFunction onError,
+  );
+  external void updatePoints(
+    JSNumber viewId,
+    JSString pointsJson,
+    JSString? selectedPointId,
+    JSBoolean shouldFitBounds,
+  );
+  external void focusPoint(
+    JSNumber viewId,
+    JSNumber lat,
+    JSNumber lng,
+    JSString pointId,
+  );
+  external void locateUser(
+    JSNumber viewId,
+    JSFunction onError,
+  );
+  external void dispose(JSNumber viewId);
+}
 
-@JS('lifeAssistantGoogleMaps.mount')
-external void _gmMount(
-  JSNumber viewId,
-  JSString configJson,
-  JSString pointsJson,
-  JSString? selectedPointId,
-  JSFunction onSelectPoint,
-  JSFunction onError,
-);
-
-@JS('lifeAssistantGoogleMaps.updatePoints')
-external void _gmUpdatePoints(
-  JSNumber viewId,
-  JSString pointsJson,
-  JSString? selectedPointId,
-  JSBoolean shouldFitBounds,
-);
-
-@JS('lifeAssistantGoogleMaps.focusPoint')
-external void _gmFocusPoint(
-  JSNumber viewId,
-  JSNumber lat,
-  JSNumber lng,
-  JSString pointId,
-);
-
-@JS('lifeAssistantGoogleMaps.locateUser')
-external void _gmLocateUser(
-  JSNumber viewId,
-  JSFunction onError,
-);
-
-@JS('lifeAssistantGoogleMaps.dispose')
-external void _gmDispose(JSNumber viewId);
+@JS('lifeAssistantGoogleMaps')
+external _GoogleMapsBridge get _bridge;
 
 int _nextInstanceId = 1;
 
@@ -118,7 +113,7 @@ class _WebGoogleMapsCanvasState extends State<_WebGoogleMapsCanvas> {
 
     ui_web.platformViewRegistry.registerViewFactory(
       _viewType,
-      (int _) => _gmCreateContainer(_instanceId.toJS),
+      (int _) => _bridge.createContainer(_instanceId.toJS),
     );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -128,7 +123,7 @@ class _WebGoogleMapsCanvasState extends State<_WebGoogleMapsCanvas> {
 
   void _mountMap() {
     try {
-      _gmMount(
+      _bridge.mount(
         _instanceId.toJS,
         jsonEncode(widget.config).toJS,
         _lastPointsJson.toJS,
@@ -161,7 +156,7 @@ class _WebGoogleMapsCanvasState extends State<_WebGoogleMapsCanvas> {
     if (pointsChanged || selectionChanged) {
       _lastPointsJson = nextPointsJson;
       try {
-        _gmUpdatePoints(
+        _bridge.updatePoints(
           _instanceId.toJS,
           nextPointsJson.toJS,
           widget.selectedPointId?.toJS,
@@ -175,7 +170,7 @@ class _WebGoogleMapsCanvasState extends State<_WebGoogleMapsCanvas> {
     final focus = widget.focusTarget;
     if (focus != null && focus.nonce != oldWidget.focusTarget?.nonce) {
       try {
-        _gmFocusPoint(
+        _bridge.focusPoint(
           _instanceId.toJS,
           focus.lat.toJS,
           focus.lng.toJS,
@@ -186,7 +181,7 @@ class _WebGoogleMapsCanvasState extends State<_WebGoogleMapsCanvas> {
 
     if (widget.locateNonce != oldWidget.locateNonce) {
       try {
-        _gmLocateUser(_instanceId.toJS, _onErrorJs);
+        _bridge.locateUser(_instanceId.toJS, _onErrorJs);
       } catch (_) {}
     }
   }
@@ -194,7 +189,7 @@ class _WebGoogleMapsCanvasState extends State<_WebGoogleMapsCanvas> {
   @override
   void dispose() {
     try {
-      _gmDispose(_instanceId.toJS);
+      _bridge.dispose(_instanceId.toJS);
     } catch (_) {}
     super.dispose();
   }

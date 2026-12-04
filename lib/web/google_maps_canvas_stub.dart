@@ -14,7 +14,6 @@ Widget buildGoogleMapsCanvas({
 }) {
   return _StubGoogleMapsCanvas(
     key: key,
-    config: config,
     points: points,
     selectedPointId: selectedPointId,
     onSelectPoint: onSelectPoint,
@@ -24,13 +23,11 @@ Widget buildGoogleMapsCanvas({
 class _StubGoogleMapsCanvas extends StatelessWidget {
   const _StubGoogleMapsCanvas({
     super.key,
-    required this.config,
     required this.points,
     required this.selectedPointId,
     required this.onSelectPoint,
   });
 
-  final Map<String, dynamic> config;
   final List<Map<String, dynamic>> points;
   final String? selectedPointId;
   final ValueChanged<String> onSelectPoint;

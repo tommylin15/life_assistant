@@ -31,6 +31,7 @@ from scripts.reconcile_projects_status_default import (
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 PREVIOUS_RELEASE_REVISION = "20261012_0018"
 LEGACY_DIRECT_RELEASE_REVISIONS = {
+    "20261202_0028",  # geo_locations persistent map geocode cache additive upgrade
     "20261202_0027",  # batch_run_reports & batch_prompt_configs before ai_model column
     "20261030_0025",  # existing LINE capture schema before additive food_discounts
     "20261101_0026",
@@ -54,7 +55,7 @@ LEGACY_DIRECT_RELEASE_REVISIONS = {
     "20261009_0012",
     "20261009_0013",
 }
-RELEASE_TARGET_REVISION = "20261202_0028"
+RELEASE_TARGET_REVISION = "20261204_0029"
 EXIT_RELEASE_REVISION = 60
 EXIT_RELEASE_ALEMBIC = 61
 EXIT_RELEASE_MISSING_TABLES = 62
@@ -73,6 +74,7 @@ RELEASE_REVISION_EXIT_CODES = {
     "revision_row_count": EXIT_RELEASE_REVISION_ROW_COUNT,
 }
 RELEASE_REQUIRED_TABLES = {
+    "geo_locations",
     "batch_run_reports",
     "batch_prompt_configs",
     "food_discounts",

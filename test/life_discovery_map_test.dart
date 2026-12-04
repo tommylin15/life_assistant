@@ -11,10 +11,9 @@ class _FakeBrowserNav implements BrowserNavigation {
   final openedUrls = <String>[];
 
   @override
-  void navigate(String url) => openedUrls.add(url);
-
-  @override
-  void openExternal(String url) => openedUrls.add(url);
+  Future<void> openExternal(String url) async {
+    openedUrls.add(url);
+  }
 }
 
 class _FakeMapApi extends PlatformApi {

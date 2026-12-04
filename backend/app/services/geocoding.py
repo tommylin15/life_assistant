@@ -774,7 +774,7 @@ async def backfill_geo_locations(
             cls = classify_location_input(
                 row.city,
                 row.district,
-                row.address or row.merchant,
+                row.address,
             )
             candidates.setdefault(cls.location_key, cls)
 

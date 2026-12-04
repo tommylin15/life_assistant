@@ -476,8 +476,8 @@ async def list_map_items(
         ).all()
 
         for row in food_rows:
+            cls = classify_location_input(row.city, row.district, row.address)
             raw_place = row.address or row.merchant
-            cls = classify_location_input(row.city, row.district, raw_place)
             candidates.append(
                 {
                     "layer": "food_discounts",

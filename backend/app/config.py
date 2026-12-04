@@ -39,6 +39,10 @@ COLON_COMMA_BUNDLE_KEYS = (
     "AI_ENRICHMENT_FALLBACK_MODEL",
     "AI_ENRICHMENT_TERTIARY_PROVIDER",
     "AI_ENRICHMENT_TERTIARY_MODEL",
+    "GOOGLE_MAPS_BROWSER_API_KEY",
+    "GOOGLE_MAPS_SERVER_API_KEY",
+    "GOOGLE_MAPS_API_KEY",
+    "GOOGLE_MAPS_MAP_ID",
 )
 
 
@@ -386,6 +390,10 @@ class Settings(BaseSettings):
     # /ai/text API stays disabled by default; this flag is server-side only.
     gemini_life_inbox_enabled: bool = True
     gemini_gateway_url: str = "https://omniagent-agent-gateway-2oo7qbkd5q-uc.a.run.app"
+    google_maps_browser_api_key: str = ""
+    google_maps_server_api_key: str = ""
+    google_maps_api_key: str = ""
+    google_maps_map_id: str = ""
 
     model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8")
 

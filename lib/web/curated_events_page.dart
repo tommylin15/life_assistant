@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'platform_api.dart';
 import 'session_identity.dart';
 import 'curated_activity_card.dart';
+import 'life_discovery_map_view.dart';
 import 'visual_system.dart';
 
 final curatedListProvider = FutureProvider.family<Map<String, dynamic>, String>((ref, query) {
@@ -21,8 +22,13 @@ final curatedOptionsProvider = FutureProvider<Map<String, dynamic>>((ref) {
 });
 
 class CuratedEventsPage extends ConsumerStatefulWidget {
-  const CuratedEventsPage({super.key, this.entry = 'explore'});
+  const CuratedEventsPage({
+    super.key,
+    this.entry = 'explore',
+    this.initialViewMode = 'list',
+  });
   final String entry;
+  final String initialViewMode;
   @override
   ConsumerState<CuratedEventsPage> createState() => _CuratedEventsPageState();
 }
@@ -39,11 +45,13 @@ class _CuratedEventsPageState extends ConsumerState<CuratedEventsPage> {
   String verification = '';
   DateTime? from;
   bool savedOnly = false;
+  late String _viewMode;
   // The user-facing list always uses the unified explore query.
 
   @override
   void initState() {
     super.initState();
+    _viewMode = widget.initialViewMode;
     // Legacy opportunities links land on the same complete activity list.
   }
   List<int> offsets = [0];
@@ -57,6 +65,9 @@ class _CuratedEventsPageState extends ConsumerState<CuratedEventsPage> {
     if (oldWidget.entry != widget.entry) {
       // Keep saved filters reset when a legacy route changes.
       quick = ''; savedOnly = false; offsets = [0]; snapshot = null;
+    }
+    if (oldWidget.initialViewMode != widget.initialViewMode) {
+      _viewMode = widget.initialViewMode;
     }
   }
 
@@ -116,6 +127,24 @@ class _CuratedEventsPageState extends ConsumerState<CuratedEventsPage> {
     return Uri(queryParameters: params).query;
   }
 
+  Map<String, String> _mapActivityParams() {
+    final params = <String, String>{};
+    if (keyword.isNotEmpty) params['keyword'] = keyword;
+    if (quick.isNotEmpty) params['quick'] = quick;
+    if (region.isNotEmpty) params['region'] = region;
+    if (city.isNotEmpty) params['city'] = city;
+    if (category.isNotEmpty) params['category'] = category;
+    if (district.isNotEmpty) params['district'] = district;
+    if (fee.isNotEmpty) params['fee_kind'] = fee;
+    if (verification.isNotEmpty) params['verification_status'] = verification;
+    if (savedOnly) params['saved_only'] = 'true';
+    if (from != null) {
+      final d = from!;
+      params['starts_from'] = '${d.year}-${d.month.toString().padLeft(2,'0')}-${d.day.toString().padLeft(2,'0')}';
+    }
+    return params;
+  }
+
   void _refreshPages() {
     // Invalidate all cached pages but restart at the first page to prevent
     // offsets from a former query snapshot being mixed with newer imports.
@@ -140,6 +169,7 @@ class _CuratedEventsPageState extends ConsumerState<CuratedEventsPage> {
     var hasMore = false;
     int? nextOffset;
     var loadingLast = false;
+    if (_viewMode == 'list') {
     for (final offset in offsets) {
       final key = _query(offset);
       final result = ref.watch(curatedListProvider(key));
@@ -218,15 +248,21 @@ class _CuratedEventsPageState extends ConsumerState<CuratedEventsPage> {
         },
       ));
     }
+    }
 
     return Scaffold(
       body: Center(child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1160),
         child: RefreshIndicator(
           onRefresh: () async {
-            _refreshPages();
             ref.invalidate(curatedOptionsProvider);
-            await ref.read(curatedListProvider(_query(0)).future);
+            if (_viewMode == 'map') {
+              ref.invalidate(mapConfigProvider);
+              ref.invalidate(mapItemsProvider);
+            } else {
+              _refreshPages();
+              await ref.read(curatedListProvider(_query(0)).future);
+            }
           },
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -264,6 +300,18 @@ class _CuratedEventsPageState extends ConsumerState<CuratedEventsPage> {
                 onSelected: canExplore ? (_) => filter(() {
                   savedOnly = true; quick = '';
                 }) : null),
+              const SizedBox(width: 12),
+              ChoiceChip(key: const ValueKey('activity-view-list'),
+                label: const Text('列表'),
+                avatar: const Icon(Icons.view_list_outlined, size: 17),
+                selected: _viewMode == 'list',
+                onSelected: (_) => setState(() => _viewMode = 'list')),
+              const SizedBox(width: 7),
+              ChoiceChip(key: const ValueKey('activity-view-map'),
+                label: const Text('地圖'),
+                avatar: const Icon(Icons.map_outlined, size: 17),
+                selected: _viewMode == 'map',
+                onSelected: (_) => setState(() => _viewMode = 'map')),
             ])),
           const SizedBox(height: 8),
           SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
@@ -368,14 +416,22 @@ class _CuratedEventsPageState extends ConsumerState<CuratedEventsPage> {
             ],
           ),
           const SizedBox(height: 16),
-          ...pages,
-          if (loadingLast) const SizedBox(height: 12),
-          if (hasMore && nextOffset != null)
-            Center(child: OutlinedButton.icon(
-              key: const ValueKey('curated-load-more'),
-              onPressed: () => setState(() => offsets.add(nextOffset!)),
-              icon: const Icon(Icons.expand_more),
-              label: const Text('再看 10 筆'))),
+          if (_viewMode == 'map')
+            LifeDiscoveryMapView(
+              initialLayer: 'activities',
+              activityParams: _mapActivityParams(),
+              onDataChanged: _refreshPages,
+            )
+          else ...[
+            ...pages,
+            if (loadingLast) const SizedBox(height: 12),
+            if (hasMore && nextOffset != null)
+              Center(child: OutlinedButton.icon(
+                key: const ValueKey('curated-load-more'),
+                onPressed: () => setState(() => offsets.add(nextOffset!)),
+                icon: const Icon(Icons.expand_more),
+                label: const Text('再看 10 筆'))),
+          ],
         ])),
       )),
     );

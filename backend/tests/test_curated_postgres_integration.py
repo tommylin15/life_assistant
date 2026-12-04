@@ -328,6 +328,104 @@ class CuratedPostgresTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(none_left["returned"], 0)
 
+    async def test_map_explorer_postgres_reads_geo_locations_and_groups_layers(self):
+        from decimal import Decimal
+        from app.api.food_discounts import FoodDiscountIn, upsert_food_discounts_batch
+        from app.api.map_explorer import list_map_items
+        from app.models.geo_location import GeoLocation
+        from app.services.geocoding import compute_location_key, upsert_geo_location
+
+        city = "臺北市"
+        venue = f"CI測試館舍（臺北市中正區中山南路{uuid.uuid4().hex[:4]}號）"
+        loc_key = compute_location_key(city, "中正區", venue)
+        future_day = (date.today() + timedelta(days=5)).isoformat()
+
+        async with self.sessions() as db:
+            await upsert_geo_location(db, {
+                "location_key": loc_key,
+                "city": city,
+                "district": "中正區",
+                "raw_query": venue,
+                "latitude": 25.036123,
+                "longitude": 121.519456,
+                "precision": "exact_address",
+                "provider": "google_geocoding",
+                "status": "ok",
+            })
+            await db.commit()
+
+            batch = CuratedBatchIn.model_validate({"items": [{
+                "title": f"CI地圖活動-{uuid.uuid4().hex[:6]}",
+                "original_url": self.url + "/map-act",
+                "city": city,
+                "starts_on": future_day,
+                "importance": 5,
+                "limited_offer": True,
+            }]})
+            await ingest_curated_batch(batch, Response(), db=db)
+            row = await db.get(CuratedActivity, identity(batch.items[0]))
+            row.handoff_details = {
+                "district": "中正區",
+                "venue": venue,
+                "official_url": row.original_url,
+                "verification_status": "verified",
+            }
+            await db.commit()
+
+            food_key = f"CI-MAP-FOOD-{uuid.uuid4().hex[:6]}"
+            food_loc = compute_location_key("台北市", "大安區", "台北市大安區忠孝東路四段1號")
+            await upsert_geo_location(db, {
+                "location_key": food_loc,
+                "city": "臺北市",
+                "district": "大安區",
+                "raw_query": "台北市大安區忠孝東路四段1號",
+                "latitude": 25.0419,
+                "longitude": 121.5441,
+                "precision": "exact_address",
+                "provider": "google_geocoding",
+                "status": "ok",
+            })
+            await upsert_food_discounts_batch(db, [FoodDiscountIn(
+                candidate_key=food_key,
+                city="台北市",
+                district="大安區",
+                merchant="CI地圖美食店",
+                category="手搖飲",
+                offer_summary="買一送一",
+                offer_type="買一送一",
+                address="台北市大安區忠孝東路四段1號",
+                source_url="https://example.org/food-map-ci",
+                first_seen_on=date.today(),
+            )])
+
+            res = await list_map_items(
+                Response(),
+                layers="activities,food_discounts",
+                keyword=None,
+                region=None,
+                city=None,
+                district=None,
+                _user={},
+                db=db,
+            )
+            matched_act = [
+                p for p in res["points"]
+                if any(it.get("id") == row.identity_key for it in p["items"])
+            ]
+            matched_food = [
+                p for p in res["points"]
+                if any(it.get("id") == food_key for it in p["items"])
+            ]
+            self.assertEqual(len(matched_act), 1)
+            self.assertEqual(matched_act[0]["geo_precision"], "exact_address")
+            self.assertAlmostEqual(matched_act[0]["lat"], 25.03612, places=4)
+            self.assertEqual(len(matched_food), 1)
+            self.assertEqual(matched_food[0]["geo_precision"], "exact_address")
+
+            cached = await db.get(GeoLocation, loc_key)
+            self.assertIsNotNone(cached)
+            self.assertEqual(cached.latitude, Decimal("25.036123"))
+
 
 if __name__ == "__main__":
     unittest.main()

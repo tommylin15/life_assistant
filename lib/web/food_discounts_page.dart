@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'activity_link.dart';
 import 'browser_navigation.dart';
+import 'life_discovery_map_view.dart';
 import 'platform_api.dart';
 import 'session_identity.dart';
 import 'task_api.dart';
@@ -39,6 +40,7 @@ class _FoodDiscountsPageState extends ConsumerState<FoodDiscountsPage> {
   String _category = '';
   String _offerType = '';
   int _offset = 0;
+  String _viewMode = 'list';
 
   static const _categories = <String, String>{
     '': '全部品類',
@@ -81,10 +83,21 @@ class _FoodDiscountsPageState extends ConsumerState<FoodDiscountsPage> {
     return Uri(queryParameters: params).query;
   }
 
+  Map<String, String> _mapFoodParams() {
+    return <String, String>{
+      if (_keyword.isNotEmpty) 'keyword': _keyword,
+      if (_city.isNotEmpty) 'city': _city,
+      if (_district.isNotEmpty) 'district': _district,
+      if (_category.isNotEmpty) 'food_category': _category,
+      if (_offerType.isNotEmpty) 'offer_type': _offerType,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final query = _buildQuery();
-    final listing = ref.watch(foodDiscountsListProvider(query));
+    final listing =
+        _viewMode == 'list' ? ref.watch(foodDiscountsListProvider(query)) : null;
     final filters =
         ref.watch(foodDiscountsFiltersProvider).asData?.value ?? const {};
     final cities = (filters['cities'] as List? ?? const ['台北市', '新北市', '雙北通用'])
@@ -102,9 +115,14 @@ class _FoodDiscountsPageState extends ConsumerState<FoodDiscountsPage> {
           constraints: const BoxConstraints(maxWidth: 1060),
           child: RefreshIndicator(
             onRefresh: () async {
-              ref.invalidate(foodDiscountsListProvider(query));
               ref.invalidate(foodDiscountsFiltersProvider);
-              await ref.read(foodDiscountsListProvider(query).future);
+              if (_viewMode == 'map') {
+                ref.invalidate(mapConfigProvider);
+                ref.invalidate(mapItemsProvider);
+              } else {
+                ref.invalidate(foodDiscountsListProvider(query));
+                await ref.read(foodDiscountsListProvider(query).future);
+              }
             },
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
@@ -116,8 +134,13 @@ class _FoodDiscountsPageState extends ConsumerState<FoodDiscountsPage> {
                     tooltip: '重新整理',
                     icon: const Icon(Icons.refresh),
                     onPressed: () {
-                      ref.invalidate(foodDiscountsListProvider(query));
                       ref.invalidate(foodDiscountsFiltersProvider);
+                      if (_viewMode == 'map') {
+                        ref.invalidate(mapConfigProvider);
+                        ref.invalidate(mapItemsProvider);
+                      } else {
+                        ref.invalidate(foodDiscountsListProvider(query));
+                      }
                     },
                   ),
                 ),
@@ -186,6 +209,21 @@ class _FoodDiscountsPageState extends ConsumerState<FoodDiscountsPage> {
                                 onSelected: (_) =>
                                     _updateFilter(() => _category = entry.key),
                               ),
+                            const SizedBox(width: 6),
+                            ChoiceChip(
+                              key: const ValueKey('food-view-list'),
+                              avatar: const Icon(Icons.view_list_outlined, size: 17),
+                              label: const Text('列表'),
+                              selected: _viewMode == 'list',
+                              onSelected: (_) => setState(() => _viewMode = 'list'),
+                            ),
+                            ChoiceChip(
+                              key: const ValueKey('food-view-map'),
+                              avatar: const Icon(Icons.map_outlined, size: 17),
+                              label: const Text('地圖'),
+                              selected: _viewMode == 'map',
+                              onSelected: (_) => setState(() => _viewMode = 'map'),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 8),
@@ -243,7 +281,13 @@ class _FoodDiscountsPageState extends ConsumerState<FoodDiscountsPage> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                listing.when(
+                if (_viewMode == 'map')
+                  LifeDiscoveryMapView(
+                    initialLayer: 'food_discounts',
+                    foodParams: _mapFoodParams(),
+                  )
+                else
+                listing!.when(
                   loading: () => const Padding(
                     padding: EdgeInsets.all(32),
                     child: Center(child: CircularProgressIndicator()),

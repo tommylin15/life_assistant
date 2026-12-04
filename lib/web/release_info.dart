@@ -36,6 +36,28 @@ class LifeReleaseNote {
 /// Never claim unrelated / unverified candidate fixes are production releases.
 const lifeReleaseNotes = <LifeReleaseNote>[
   LifeReleaseNote(
+    id: 'web-0.8.0-activity-map',
+    version: '0.8.0',
+    publishedOn: '2026-12-04',
+    featureKey: 'explore',
+    title: '活動探索新增 Google 地圖檢視',
+    changes: <String>[
+      '活動探索支援「列表／地圖」切換，於 Google 地圖標記活動地點、日期、官網與報名連結，並支援「Google 導航」及同場館多活動整合檢視。',
+      '明確區分精準場館與行政區概略位置，並將線上／無固定地點活動集中於獨立檢視清單。',
+    ],
+  ),
+  LifeReleaseNote(
+    id: 'web-0.8.0-food-map-layer',
+    version: '0.8.0',
+    publishedOn: '2026-12-04',
+    featureKey: 'food_discounts',
+    title: '美食優惠支援地圖切換與活動同圖疊加',
+    changes: <String>[
+      '雙北美食優惠新增「列表／地圖」檢視切換，支援查看門市位置、優惠期間與一鍵導航。',
+      '共用同一張 Google 地圖，支援「台灣活動」與「雙北美食優惠」雙圖層自由開關疊加瀏覽。',
+    ],
+  ),
+  LifeReleaseNote(
     id: 'web-0.7.4-admin-gemini-model-selector',
     version: '0.7.4',
     publishedOn: '2026-12-02',

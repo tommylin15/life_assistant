@@ -76,6 +76,7 @@ final _router = GoRouter(
         GoRoute(path: '/more/curated', redirect: (_, __) => '/more/explore'),
         GoRoute(path: '/more/opportunities', builder: (_, __) => const FeatureAccess(feature: 'opportunities', child: CuratedEventsPage(entry: 'opportunities'))),
         GoRoute(path: '/more/explore', builder: (_, __) => const FeatureAccess(feature: 'explore', child: CuratedEventsPage(entry: 'explore'))),
+        GoRoute(path: '/more/explore/map', builder: (_, __) => const FeatureAccess(feature: 'explore', child: CuratedEventsPage(entry: 'explore', initialViewMode: 'map'))),
         GoRoute(path: '/more/food-discounts', builder: (_, __) => const FeatureAccess(feature: 'food_discounts', child: FoodDiscountsPage())),
         GoRoute(path: '/more/updates', builder: (_, __) => const ReleaseNotesPage()),
         GoRoute(path: '/more/personalize', builder: (_, state) =>

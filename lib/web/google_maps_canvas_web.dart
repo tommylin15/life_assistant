@@ -10,7 +10,6 @@ import 'google_maps_canvas_contract.dart';
 extension type _GoogleMapsBridge._(JSObject _) implements JSObject {
   external JSObject createContainer(JSNumber viewId);
   external JSObject createPointerShield();
-  external void configurePointerShield(JSObject element);
   external void mount(
     JSNumber viewId,
     JSString configJson,

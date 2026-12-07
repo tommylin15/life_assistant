@@ -1861,7 +1861,15 @@ class _FloatingPointCard extends ConsumerWidget {
                     ),
                   const Spacer(),
                   TextButton(
-                    visualDensity: VisualDensity.compact,
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      minimumSize: Size.zero,
+                    ),
                     onPressed: onExpandFull,
                     child: Text('全部 ${items.length} 筆'),
                   ),

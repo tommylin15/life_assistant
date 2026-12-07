@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_assistant/web/browser_navigation.dart';
 import 'package:life_assistant/web/curated_events_page.dart';
+import 'package:life_assistant/web/discovery_map_page.dart';
 import 'package:life_assistant/web/food_discounts_page.dart';
 import 'package:life_assistant/web/platform_api.dart';
 import 'package:life_assistant/web/session_identity.dart';
@@ -30,6 +31,7 @@ class _FakeMapApi extends PlatformApi {
         'features': [
           {'key': 'explore', 'available': true},
           {'key': 'food_discounts', 'available': true},
+          {'key': 'map', 'available': true},
         ],
       };
     }
@@ -47,7 +49,25 @@ class _FakeMapApi extends PlatformApi {
       };
     }
     if (path.startsWith('/food-discounts?')) {
-      return {'items': <Map<String, dynamic>>[], 'total': 0, 'has_more': false};
+      return {
+        'items': [
+          {
+            'merchant': '大安茶飲旗艦店',
+            'category': '手搖飲',
+            'offer_summary': '純茶買一送一',
+            'offer_type': '買一送一',
+            'nominal_discount': '50%',
+            'district': '大安區',
+            'address': '台北市大安區復興南路一段100號',
+            'period_text': '2026/12/01 - 2026/12/31',
+            'offer_ends_on': '2026-12-31',
+            'source_url': 'https://example.org/food/1',
+            'disclosure': '公開來源宣稱，未逐項核實，不保證到店可使用',
+          },
+        ],
+        'total': 1,
+        'has_more': false,
+      };
     }
     if (path == '/map/config') {
       return {
@@ -77,7 +97,7 @@ class _FakeMapApi extends PlatformApi {
           'district': '中西區',
           'layers': ['activities'],
           'has_priority': true,
-          'count': 1,
+          'count': 2,
           'items': [
             {
               'layer': 'activities',
@@ -94,9 +114,31 @@ class _FakeMapApi extends PlatformApi {
               'official_url': 'https://event.culture.tw/NMTL/1',
               'registration_url': 'https://event.culture.tw/NMTL/1/register',
               'source_url': 'https://event.culture.tw/NMTL/1',
-              'google_maps_url': 'https://www.google.com/maps/search/?api=1&query=22.991800,120.204400',
+              'google_maps_url':
+                  'https://www.google.com/maps/search/?api=1&query=22.991800,120.204400',
               'fee_kind': 'free',
               'has_priority': true,
+              'verification_status': 'verified',
+              'is_multi_venue': false,
+              'group_items': const [],
+            },
+            {
+              'layer': 'activities',
+              'id': 'act-2',
+              'title': '臺灣文學館夜間導覽',
+              'city': '臺南市',
+              'district': '中西區',
+              'venue': '國立臺灣文學館 大廳',
+              'organizer': '國立臺灣文學館',
+              'starts_on': '2026-12-14',
+              'ends_on': '2026-12-14',
+              'start_at_tpe': '2026-12-14T18:30:00+08:00',
+              'official_url': 'https://event.culture.tw/NMTL/2',
+              'source_url': 'https://event.culture.tw/NMTL/2',
+              'google_maps_url':
+                  'https://www.google.com/maps/search/?api=1&query=22.991800,120.204400',
+              'fee_kind': 'free',
+              'has_priority': false,
               'verification_status': 'verified',
               'is_multi_venue': false,
               'group_items': const [],
@@ -133,7 +175,8 @@ class _FakeMapApi extends PlatformApi {
               'period_text': '2026/12/01 - 2026/12/31',
               'offer_ends_on': '2026-12-31',
               'source_url': 'https://example.org/food/1',
-              'google_maps_url': 'https://www.google.com/maps/search/?api=1&query=25.043100,121.543700',
+              'google_maps_url':
+                  'https://www.google.com/maps/search/?api=1&query=25.043100,121.543700',
               'disclosure': '公開來源宣稱，未逐項核實，不保證到店可使用',
             },
           ],
@@ -155,7 +198,10 @@ class _FakeMapApi extends PlatformApi {
         ],
         'summary': {
           'points_count': points.length,
-          'mapped_items_count': points.length,
+          'mapped_items_count': points.fold<int>(
+            0,
+            (sum, p) => sum + ((p['count'] as int?) ?? 1),
+          ),
           'unmapped_count': 1,
           'exact_items_count': points.length,
           'approximate_items_count': 0,
@@ -167,9 +213,10 @@ class _FakeMapApi extends PlatformApi {
 }
 
 void main() {
-  testWidgets('CuratedEventsPage switches to map, inspects pin, and opens links without star glyphs',
+  testWidgets(
+      'DiscoveryMapPage opens full-screen on mobile, shows floating card on pin tap, cycles items, and dismisses on map tap',
       (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     final api = _FakeMapApi(configured: true);
@@ -180,29 +227,52 @@ void main() {
         browserNavigationProvider.overrideWithValue(nav),
         sessionIdentityProvider.overrideWithValue('map@tests.local'),
       ],
-      child: const MaterialApp(home: CuratedEventsPage()),
+      child: const MaterialApp(
+        home: DiscoveryMapPage(initialLayers: {'activities'}),
+      ),
     ));
     await tester.pumpAndSettle();
 
-    // Default remains list mode so existing list flows stay untouched.
-    expect(api.reads.any((p) => p.startsWith('/map/')), isFalse);
+    expect(find.byKey(const ValueKey('map-stub-canvas')), findsOneWidget);
+    expect(find.byKey(const ValueKey('map-summary-pill')), findsOneWidget);
+    expect(find.byKey(const ValueKey('map-point-detail-panel')), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('activity-view-map')));
+    await tester.tap(find.byKey(const ValueKey('map-stub-point-pt-tainan')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('map-stub-canvas')), findsOneWidget);
-    expect(find.byKey(const ValueKey('map-stub-point-pt-tainan')), findsOneWidget);
+    expect(find.byKey(const ValueKey('map-point-detail-panel')), findsOneWidget);
     expect(find.text('2026故事聯合國親子活動'), findsOneWidget);
     expect(find.textContaining('2026/12/12 10:30'), findsOneWidget);
+    expect(find.text('1 / 2'), findsOneWidget);
     expect(find.text('活動官網'), findsOneWidget);
     expect(find.text('前往報名'), findsOneWidget);
     expect(find.text('Google 導航'), findsOneWidget);
     expect(find.textContaining('★'), findsNothing);
 
+    await tester.tap(find.byKey(const ValueKey('map-item-next')));
+    await tester.pumpAndSettle();
+    expect(find.text('2 / 2'), findsOneWidget);
+    expect(find.text('臺灣文學館夜間導覽'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('map-item-prev')));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('活動官網'));
     await tester.tap(find.text('活動官網'));
     await tester.pumpAndSettle();
     expect(nav.openedUrls, contains('https://event.culture.tw/NMTL/1'));
+
+    await tester.tap(find.byKey(const ValueKey('map-close-floating-card')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('map-point-detail-panel')), findsNothing);
+    expect(find.byKey(const ValueKey('map-summary-pill')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('map-stub-point-pt-tainan')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('map-point-detail-panel')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('map-stub-bg')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('map-point-detail-panel')), findsNothing);
 
     await tester.ensureVisible(find.byKey(const ValueKey('map-unmapped-button')));
     await tester.tap(find.byKey(const ValueKey('map-unmapped-button')));
@@ -212,7 +282,50 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('FoodDiscountsPage toggles map and overlays activities layer',
+  testWidgets(
+      'CuratedEventsPage supports filter sheet, search clear, and opens dedicated map with carried keyword',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final api = _FakeMapApi(configured: true);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        platformApiProvider.overrideWithValue(api),
+        sessionIdentityProvider.overrideWithValue('explore@tests.local'),
+      ],
+      child: const MaterialApp(home: CuratedEventsPage()),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(api.reads.any((p) => p.startsWith('/map/')), isFalse);
+
+    await tester.enterText(find.byType(TextField).first, '故事');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('activity-search-clear')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('activity-filter-sheet-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('進階條件篩選'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('activity-filter-apply')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('activity-view-map')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DiscoveryMapPage), findsOneWidget);
+    expect(
+      api.reads.any((p) =>
+          p.startsWith('/map/items?') &&
+          Uri.parse(p).queryParameters['layers'] == 'activities' &&
+          Uri.parse(p).queryParameters['keyword'] == '故事'),
+      isTrue,
+    );
+  });
+
+  testWidgets(
+      'FoodDiscountsPage opens location sheet, keeps Google navigation, and launches map with overlay toggle',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(1280, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -227,11 +340,19 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
+    expect(find.text('大安茶飲旗艦店'), findsOneWidget);
+    expect(find.text('Google 導航'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('food-filter-sheet-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('地區與門市篩選'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('food-filter-apply')));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.byKey(const ValueKey('food-view-map')));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('map-stub-point-pt-daan-food')), findsOneWidget);
-    expect(find.text('純茶買一送一'), findsOneWidget);
 
     await tester.ensureVisible(find.byKey(const ValueKey('map-layer-activities')));
     await tester.tap(find.byKey(const ValueKey('map-layer-activities')));
@@ -245,6 +366,50 @@ void main() {
     );
     expect(find.byKey(const ValueKey('map-stub-point-pt-tainan')), findsOneWidget);
     expect(find.byKey(const ValueKey('map-stub-point-pt-daan-food')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('map-stub-point-pt-daan-food')));
+    await tester.pumpAndSettle();
+    expect(find.text('純茶買一送一'), findsOneWidget);
+  });
+
+  testWidgets('DiscoveryMapPage sheets open points list, legend, and filter drawer',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final api = _FakeMapApi(configured: true);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        platformApiProvider.overrideWithValue(api),
+        sessionIdentityProvider.overrideWithValue('sheets@tests.local'),
+      ],
+      child: const MaterialApp(
+        home: DiscoveryMapPage(initialLayers: {'activities', 'food_discounts'}),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('map-legend-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('地圖標記與定位說明'), findsOneWidget);
+    await tester.tap(find.byTooltip('關閉'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('map-points-list-button')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('已標記地點清單'), findsOneWidget);
+    await tester.tap(find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.text('國立臺灣文學館 (2)'),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('2026故事聯合國親子活動'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('map-filter-sheet-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('地圖圖層與條件篩選'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('map-filter-apply')));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('Map degrades gracefully when Google Maps browser key is unconfigured',
@@ -259,7 +424,7 @@ void main() {
         sessionIdentityProvider.overrideWithValue('fallback@tests.local'),
       ],
       child: const MaterialApp(
-        home: CuratedEventsPage(initialViewMode: 'map'),
+        home: DiscoveryMapPage(initialLayers: {'activities'}),
       ),
     ));
     await tester.pumpAndSettle();

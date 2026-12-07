@@ -115,12 +115,16 @@
     const labelText = count > 1 ? (count > 99 ? '99+' : String(count)) : '';
 
     if (point.is_approximate) {
-      const size = isSelected ? 38 : 30;
-      const r = isSelected ? 15 : 12;
+      const size = isSelected ? 42 : 30;
+      const r = isSelected ? 14 : 12;
       const stroke = isSelected ? '#1E293B' : color;
       const sw = isSelected ? 3 : 2;
+      const halo = isSelected
+        ? `<circle cx="${size / 2}" cy="${size / 2}" r="18" fill="none" stroke="#1E293B" stroke-opacity="0.22" stroke-width="3"/>`
+        : '';
       const svg =
         `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">` +
+        halo +
         `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="${color}" fill-opacity="0.34" stroke="${stroke}" stroke-width="${sw}" stroke-dasharray="4 3"/>` +
         (labelText
           ? `<text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#1E293B" font-family="sans-serif" font-size="11" font-weight="700">${escapeHtml(labelText)}</text>`
@@ -133,21 +137,25 @@
       };
     }
 
-    const w = isSelected ? 40 : 32;
-    const h = isSelected ? 48 : 40;
+    const w = isSelected ? 42 : 34;
+    const h = isSelected ? 52 : 42;
     const ring = isSelected ? '#111827' : '#FFFFFF';
-    const rw = isSelected ? 2.5 : 1.8;
+    const rw = isSelected ? 2.6 : 1.8;
+    const halo = isSelected
+      ? '<circle cx="18" cy="17" r="15.5" fill="none" stroke="#111827" stroke-opacity="0.22" stroke-width="3"/>'
+      : '';
     const svg =
-      `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 32 40">` +
-      `<path d="M16 1C8.3 1 2 7.3 2 15c0 9.8 14 24 14 24s14-14.2 14-24C30 7.3 23.7 1 16 1z" fill="${color}" stroke="${ring}" stroke-width="${rw}"/>` +
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 36 44">` +
+      halo +
+      `<path d="M18 3C10.3 3 4 9.3 4 17c0 9.8 14 24 14 24s14-14.2 14-24C32 9.3 25.7 3 18 3z" fill="${color}" stroke="${ring}" stroke-width="${rw}"/>` +
       (labelText
-        ? `<text x="16" y="16" dominant-baseline="middle" text-anchor="middle" fill="#FFFFFF" font-family="sans-serif" font-size="${labelText.length >= 3 ? 9 : 11}" font-weight="700">${escapeHtml(labelText)}</text>`
-        : '<circle cx="16" cy="14.5" r="4.5" fill="#FFFFFF"/>') +
+        ? `<text x="18" y="18" dominant-baseline="middle" text-anchor="middle" fill="#FFFFFF" font-family="sans-serif" font-size="${labelText.length >= 3 ? 9 : 11}" font-weight="700">${escapeHtml(labelText)}</text>`
+        : '<circle cx="18" cy="16.5" r="4.5" fill="#FFFFFF"/>') +
       '</svg>';
     return {
       url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg),
       scaledSize: new gmaps.Size(w, h),
-      anchor: new gmaps.Point(w / 2, h),
+      anchor: new gmaps.Point(w / 2, h - (isSelected ? 4 : 3)),
     };
   }
 
@@ -176,37 +184,6 @@
     };
   }
 
-  function formatPointPreviewHtml(point) {
-    const items = Array.isArray(point.items) ? point.items : [];
-    const first = items[0] || {};
-    const title = escapeHtml(first.title || point.venue_label || '活動地點');
-    const venue = escapeHtml(point.venue_label || '');
-    const count = Number(point.count || items.length || 1);
-    const approxBadge = point.is_approximate
-      ? '<span style="display:inline-block;margin-left:6px;padding:1px 6px;border-radius:10px;background:#FEF3C7;color:#92400E;font-size:11px;">概略位置</span>'
-      : '';
-    const dateLine =
-      first.layer === 'food_discounts'
-        ? escapeHtml(first.offer_summary || first.period_text || '')
-        : escapeHtml(
-            [first.starts_on, first.ends_on && first.ends_on !== first.starts_on ? first.ends_on : null]
-              .filter(Boolean)
-              .join(' ~ ')
-          );
-    const countLine =
-      count > 1
-        ? `<div style="margin-top:4px;color:#0F766E;font-size:12px;font-weight:600;">此地點共有 ${count} 筆（請於詳細卡片切換查看）</div>`
-        : '';
-    return (
-      '<div style="max-width:250px;font-family:sans-serif;line-height:1.4;color:#1F2937;">' +
-      `<div style="font-weight:700;font-size:13px;">${title}${approxBadge}</div>` +
-      (venue ? `<div style="font-size:12px;color:#4B5563;margin-top:2px;">${venue}</div>` : '') +
-      (dateLine ? `<div style="font-size:12px;color:#374151;margin-top:3px;">${dateLine}</div>` : '') +
-      countLine +
-      '</div>'
-    );
-  }
-
   function clearMarkers(state) {
     for (const marker of state.markers) {
       marker.setMap(null);
@@ -214,12 +191,40 @@
     state.markers = [];
   }
 
-  function openPointInfoWindow(state, marker, point) {
-    if (!state.infoWindow) {
-      state.infoWindow = new window.google.maps.InfoWindow();
+  function panPointAboveFloatingCard(state, lat, lng, minZoom) {
+    const gmaps = window.google?.maps;
+    if (!gmaps || !state.map) return;
+    const targetLat = Number(lat);
+    const targetLng = Number(lng);
+    if (!Number.isFinite(targetLat) || !Number.isFinite(targetLng)) return;
+
+    if (minZoom && (state.map.getZoom() ?? 8) < minZoom) {
+      state.map.setZoom(minZoom);
     }
-    state.infoWindow.setContent(formatPointPreviewHtml(point));
-    state.infoWindow.open({ map: state.map, anchor: marker });
+
+    const el = containers.get(state.viewId);
+    const height = el?.clientHeight || 0;
+    const width = el?.clientWidth || 0;
+    const proj = state.map.getProjection();
+    const zoom = state.map.getZoom() ?? 8;
+
+    // On mobile/compact screens, offset camera slightly south so the selected pin
+    // rests above the bottom floating card rather than behind it.
+    if (proj && height > 0 && (height < 760 || width < 700)) {
+      const offsetY = Math.round(height * 0.14);
+      const scale = Math.pow(2, zoom);
+      const worldPt = proj.fromLatLngToPoint(new gmaps.LatLng(targetLat, targetLng));
+      if (worldPt && Number.isFinite(scale) && scale > 0) {
+        const shifted = proj.fromPointToLatLng(
+          new gmaps.Point(worldPt.x, worldPt.y + offsetY / scale)
+        );
+        if (shifted) {
+          state.map.panTo(shifted);
+          return;
+        }
+      }
+    }
+    state.map.panTo({ lat: targetLat, lng: targetLng });
   }
 
   function renderMarkers(state) {
@@ -244,8 +249,7 @@
         marker.addListener('click', () => {
           state.selectedPointId = point.point_id;
           renderMarkers(state);
-          const refreshed = state.markers.find((m) => m.__lifePointId === point.point_id) || marker;
-          openPointInfoWindow(state, refreshed, point);
+          panPointAboveFloatingCard(state, point.lat, point.lng);
           if (typeof state.onSelectPoint === 'function') {
             state.onSelectPoint(String(point.point_id));
           }
@@ -291,8 +295,7 @@
         marker.addListener('click', () => {
           state.selectedPointId = point.point_id;
           renderMarkers(state);
-          const refreshed = state.markers.find((m) => m.__lifePointId === point.point_id) || marker;
-          openPointInfoWindow(state, refreshed, point);
+          panPointAboveFloatingCard(state, point.lat, point.lng);
           if (typeof state.onSelectPoint === 'function') {
             state.onSelectPoint(String(point.point_id));
           }
@@ -339,12 +342,27 @@
     for (const p of points) {
       bounds.extend({ lat: Number(p.lat), lng: Number(p.lng) });
     }
-    state.map.fitBounds(bounds, 48);
+    state.map.fitBounds(bounds, { top: 108, right: 56, bottom: 92, left: 24 });
     gmaps.event.addListenerOnce(state.map, 'idle', () => {
       if ((state.map.getZoom() ?? 8) > 15) {
         state.map.setZoom(15);
       }
     });
+  }
+
+  function teardownState(state) {
+    if (!state) return;
+    state.disposed = true;
+    clearMarkers(state);
+    if (state.userMarker) {
+      state.userMarker.setMap(null);
+    }
+    if (state.zoomListener && window.google?.maps?.event) {
+      window.google.maps.event.removeListener(state.zoomListener);
+    }
+    if (state.mapClickListener && window.google?.maps?.event) {
+      window.google.maps.event.removeListener(state.mapClickListener);
+    }
   }
 
   async function initMapForView(viewId, el, state) {
@@ -353,13 +371,24 @@
       if (state.disposed) return;
 
       const gmaps = window.google.maps;
+      const viewportWidth = el.clientWidth || window.innerWidth || 0;
+      const isCompact = viewportWidth > 0 && viewportWidth < 700;
       const mapOptions = {
         center: state.defaultCenter,
         zoom: state.defaultZoom,
         mapTypeControl: false,
         streetViewControl: false,
-        fullscreenControl: true,
+        fullscreenControl: false,
+        clickableIcons: false,
         gestureHandling: 'greedy',
+        zoomControl: !isCompact,
+        ...(isCompact
+          ? {}
+          : {
+              zoomControlOptions: {
+                position: gmaps.ControlPosition.RIGHT_CENTER,
+              },
+            }),
       };
       if (state.config.map_id) {
         mapOptions.mapId = state.config.map_id;
@@ -368,6 +397,16 @@
       state.zoomListener = state.map.addListener('zoom_changed', () => {
         if (!state.disposed) {
           renderMarkers(state);
+        }
+      });
+      state.mapClickListener = state.map.addListener('click', () => {
+        if (state.disposed) return;
+        if (state.selectedPointId !== null) {
+          state.selectedPointId = null;
+          renderMarkers(state);
+        }
+        if (typeof state.onMapTap === 'function') {
+          state.onMapTap();
         }
       });
 
@@ -382,6 +421,17 @@
     }
   }
 
+  function configurePointerShield(el) {
+    if (!el) return;
+    el.style.width = '100%';
+    el.style.height = '100%';
+    // Only prevent default on mousedown to stop input blur/pass-through while
+    // letting events bubble up to Flutter's <flt-glass-pane>.
+    el.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+    });
+  }
+
   function createContainer(viewId) {
     const el = document.createElement('div');
     el.id = `life-gmap-${viewId}`;
@@ -389,7 +439,6 @@
     el.style.height = '100%';
     el.style.position = 'relative';
     el.style.overflow = 'hidden';
-    el.style.borderRadius = '12px';
     containers.set(viewId, el);
 
     const pending = instances.get(viewId);
@@ -400,7 +449,7 @@
     return el;
   }
 
-  function mount(viewId, configJson, pointsJson, selectedPointId, onSelectPoint, onError) {
+  function mount(viewId, configJson, pointsJson, selectedPointId, onSelectPoint, onMapTap, onError) {
     const config = safeJsonParse(configJson, {});
     const points = safeJsonParse(pointsJson, []);
     const defaultCenter = config.default_center || { lat: 23.75, lng: 120.95 };
@@ -408,8 +457,7 @@
 
     const existing = instances.get(viewId);
     if (existing) {
-      existing.disposed = true;
-      clearMarkers(existing);
+      teardownState(existing);
     }
 
     const state = {
@@ -420,12 +468,13 @@
       defaultCenter,
       defaultZoom,
       onSelectPoint,
+      onMapTap,
       onError,
       map: null,
-      infoWindow: null,
       markers: [],
       userMarker: null,
       zoomListener: null,
+      mapClickListener: null,
       initStarted: false,
       disposed: false,
     };
@@ -444,9 +493,6 @@
     const points = safeJsonParse(pointsJson, []);
     state.points = Array.isArray(points) ? points : [];
     state.selectedPointId = selectedPointId || null;
-    if (state.infoWindow) {
-      state.infoWindow.close();
-    }
     if (state.map) {
       renderMarkers(state);
       if (shouldFitBounds) {
@@ -461,20 +507,8 @@
     state.selectedPointId = pointId || null;
     if (!state.map) return;
 
-    const targetLat = Number(lat);
-    const targetLng = Number(lng);
-    if (Number.isFinite(targetLat) && Number.isFinite(targetLng)) {
-      state.map.panTo({ lat: targetLat, lng: targetLng });
-      if ((state.map.getZoom() ?? 8) < 14) {
-        state.map.setZoom(14);
-      }
-    }
+    panPointAboveFloatingCard(state, lat, lng, 14);
     renderMarkers(state);
-    const point = (state.points || []).find((p) => p.point_id === pointId);
-    const marker = state.markers.find((m) => m.__lifePointId === pointId);
-    if (point && marker) {
-      openPointInfoWindow(state, marker, point);
-    }
   }
 
   function locateUser(viewId, onError) {
@@ -528,17 +562,7 @@
   function dispose(viewId) {
     const state = instances.get(viewId);
     if (state) {
-      state.disposed = true;
-      clearMarkers(state);
-      if (state.userMarker) {
-        state.userMarker.setMap(null);
-      }
-      if (state.infoWindow) {
-        state.infoWindow.close();
-      }
-      if (state.zoomListener && window.google?.maps?.event) {
-        window.google.maps.event.removeListener(state.zoomListener);
-      }
+      teardownState(state);
       instances.delete(viewId);
     }
     containers.delete(viewId);
@@ -546,6 +570,7 @@
 
   window.lifeAssistantGoogleMaps = {
     createContainer,
+    configurePointerShield,
     mount,
     updatePoints,
     focusPoint,

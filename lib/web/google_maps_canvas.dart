@@ -5,3 +5,4 @@ import 'google_maps_canvas_stub.dart'
 export 'google_maps_canvas_contract.dart';
 
 GoogleMapsCanvasFactory get googleMapsCanvasBuilder => impl.buildGoogleMapsCanvas;
+WebPointerShieldFactory get webPointerShieldBuilder => impl.buildWebPointerShield;

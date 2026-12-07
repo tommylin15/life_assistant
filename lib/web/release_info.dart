@@ -36,6 +36,28 @@ class LifeReleaseNote {
 /// Never claim unrelated / unverified candidate fixes are production releases.
 const lifeReleaseNotes = <LifeReleaseNote>[
   LifeReleaseNote(
+    id: 'web-0.9.0-dedicated-map-and-explore-ux',
+    version: '0.9.0',
+    publishedOn: '2026-12-07',
+    featureKey: 'explore',
+    title: '獨立全螢幕「探索地圖」與行動端活動體驗全面升級',
+    changes: <String>[
+      '新增獨立第一級「探索地圖」頁面（可於個人化釘選至手機底部選單），點選地標即直接於地圖下方顯示懸空地點卡片並支援同場館多活動左右切換。',
+      '強化 Web 地圖觸控與點擊體驗：新增觸控防護遮罩、點選地圖空白處自動收合卡片，並將活動與美食進階篩選整合為底部抽屜式面板。',
+    ],
+  ),
+  LifeReleaseNote(
+    id: 'web-0.9.0-food-discounts-mobile-ux',
+    version: '0.9.0',
+    publishedOn: '2026-12-07',
+    featureKey: 'food_discounts',
+    title: '美食優惠新增一鍵導航與精簡篩選排版',
+    changes: <String>[
+      '美食優惠卡片新增「Google 導航」與「地圖查看」快捷按鈕，並簡化手機版頂部搜尋與地區篩選佔用高度。',
+      '換頁後自動平滑捲回頂部並顯示清晰頁碼，桌面版支援雙欄並排瀏覽。',
+    ],
+  ),
+  LifeReleaseNote(
     id: 'web-0.8.0-activity-map',
     version: '0.8.0',
     publishedOn: '2026-12-04',

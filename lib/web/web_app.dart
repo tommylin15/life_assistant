@@ -18,6 +18,7 @@ import 'projects_page.dart';
 import 'shopping_page.dart';
 import 'tasks_page.dart';
 import 'curated_events_page.dart';
+import 'discovery_map_page.dart';
 import 'food_discounts_page.dart';
 import 'platform_api.dart';
 import 'today_page.dart';
@@ -76,7 +77,13 @@ final _router = GoRouter(
         GoRoute(path: '/more/curated', redirect: (_, __) => '/more/explore'),
         GoRoute(path: '/more/opportunities', builder: (_, __) => const FeatureAccess(feature: 'opportunities', child: CuratedEventsPage(entry: 'opportunities'))),
         GoRoute(path: '/more/explore', builder: (_, __) => const FeatureAccess(feature: 'explore', child: CuratedEventsPage(entry: 'explore'))),
-        GoRoute(path: '/more/explore/map', builder: (_, __) => const FeatureAccess(feature: 'explore', child: CuratedEventsPage(entry: 'explore', initialViewMode: 'map'))),
+        GoRoute(path: '/more/explore/map', redirect: (_, __) => '/more/map?layer=activities'),
+        GoRoute(
+          path: '/more/map',
+          builder: (_, state) => _MapFeatureAccess(
+            child: DiscoveryMapPage.fromQueryParameters(state.uri.queryParameters),
+          ),
+        ),
         GoRoute(path: '/more/food-discounts', builder: (_, __) => const FeatureAccess(feature: 'food_discounts', child: FoodDiscountsPage())),
         GoRoute(path: '/more/updates', builder: (_, __) => const ReleaseNotesPage()),
         GoRoute(path: '/more/personalize', builder: (_, state) =>
@@ -92,6 +99,31 @@ final _router = GoRouter(
     GoRoute(path: '/login', builder: (_, __) => const LoginPage()),
   ],
 );
+
+class _MapFeatureAccess extends ConsumerWidget {
+  const _MapFeatureAccess({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final features = ref.watch(effectiveFeaturesProvider);
+    return features.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (_, __) => const Center(child: Text('無法確認功能權限，請稍後重試')),
+      data: (flags) {
+        final allowed = flags.containsKey('map')
+            ? flags['map'] == true
+            : (flags['explore'] == true ||
+                flags['opportunities'] == true ||
+                flags['food_discounts'] == true);
+        return allowed
+            ? child
+            : const Center(child: Text('此功能目前未開放'));
+      },
+    );
+  }
+}
 
 class AuthGuard extends ConsumerWidget {
   const AuthGuard({super.key, required this.child});

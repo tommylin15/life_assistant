@@ -213,7 +213,7 @@ abstract class LifeVisualTheme {
   }
 }
 
-enum LifeVisualFeature { today, tasks, explore, opportunities, foodDiscounts, calendar, projects, notes, habits, shopping, drive, personalize }
+enum LifeVisualFeature { today, tasks, explore, opportunities, foodDiscounts, map, calendar, projects, notes, habits, shopping, drive, personalize }
 
 extension LifeVisualFeatureInfo on LifeVisualFeature {
   String get title => switch (this) {
@@ -221,6 +221,7 @@ extension LifeVisualFeatureInfo on LifeVisualFeature {
     LifeVisualFeature.explore => '活動探索',
     LifeVisualFeature.opportunities => '限時機會',
     LifeVisualFeature.foodDiscounts => '美食優惠',
+    LifeVisualFeature.map => '探索地圖',
     LifeVisualFeature.calendar => '日曆',
     LifeVisualFeature.projects => '專案',
     LifeVisualFeature.notes => '筆記',
@@ -236,6 +237,7 @@ extension LifeVisualFeatureInfo on LifeVisualFeature {
     LifeVisualFeature.explore => '發現生活中更多值得期待的活動。',
     LifeVisualFeature.opportunities => '留意開報時間，把握喜歡的機會。',
     LifeVisualFeature.foodDiscounts => '雙北 41 區日常手搖飲與國民美食買一送一及 8 折以下情報。',
+    LifeVisualFeature.map => '全螢幕瀏覽台灣活動與雙北美食優惠位置。',
     LifeVisualFeature.calendar => '每一天，都有自己的節奏。',
     LifeVisualFeature.projects => '有計畫地前進，讓想法逐步實現。',
     LifeVisualFeature.notes => '隨手記下生活中的靈感。',
@@ -251,6 +253,7 @@ extension LifeVisualFeatureInfo on LifeVisualFeature {
     LifeVisualFeature.explore => Icons.explore_rounded,
     LifeVisualFeature.opportunities => Icons.confirmation_number_outlined,
     LifeVisualFeature.foodDiscounts => Icons.local_dining_rounded,
+    LifeVisualFeature.map => Icons.map_rounded,
     LifeVisualFeature.calendar => Icons.calendar_month_rounded,
     LifeVisualFeature.projects => Icons.folder_copy_outlined,
     LifeVisualFeature.notes => Icons.edit_note_rounded,
@@ -266,6 +269,7 @@ extension LifeVisualFeatureInfo on LifeVisualFeature {
     LifeVisualFeature.explore => const Color(0xFFE09A4B),
     LifeVisualFeature.opportunities => const Color(0xFFD56D70),
     LifeVisualFeature.foodDiscounts => const Color(0xFFD96B43),
+    LifeVisualFeature.map => const Color(0xFF0F766E),
     LifeVisualFeature.calendar => const Color(0xFF927BB0),
     LifeVisualFeature.projects => const Color(0xFF6586B2),
     LifeVisualFeature.notes => const Color(0xFFBE9468),

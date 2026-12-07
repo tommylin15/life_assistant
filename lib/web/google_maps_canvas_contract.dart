@@ -23,5 +23,11 @@ typedef GoogleMapsCanvasFactory = Widget Function({
   required MapFocusTarget? focusTarget,
   required int locateNonce,
   required ValueChanged<String> onSelectPoint,
+  VoidCallback? onMapTap,
   required ValueChanged<String> onError,
+});
+
+typedef WebPointerShieldFactory = Widget Function({
+  Key? key,
+  required Widget child,
 });

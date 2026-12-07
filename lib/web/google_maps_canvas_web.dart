@@ -9,12 +9,14 @@ import 'google_maps_canvas_contract.dart';
 @JS()
 extension type _GoogleMapsBridge._(JSObject _) implements JSObject {
   external JSObject createContainer(JSNumber viewId);
+  external void configurePointerShield(JSObject element);
   external void mount(
     JSNumber viewId,
     JSString configJson,
     JSString pointsJson,
     JSString? selectedPointId,
     JSFunction onSelectPoint,
+    JSFunction onMapTap,
     JSFunction onError,
   );
   external void updatePoints(
@@ -49,6 +51,7 @@ Widget buildGoogleMapsCanvas({
   required MapFocusTarget? focusTarget,
   required int locateNonce,
   required ValueChanged<String> onSelectPoint,
+  VoidCallback? onMapTap,
   required ValueChanged<String> onError,
 }) {
   return _WebGoogleMapsCanvas(
@@ -59,7 +62,32 @@ Widget buildGoogleMapsCanvas({
     focusTarget: focusTarget,
     locateNonce: locateNonce,
     onSelectPoint: onSelectPoint,
+    onMapTap: onMapTap,
     onError: onError,
+  );
+}
+
+Widget buildWebPointerShield({
+  Key? key,
+  required Widget child,
+}) {
+  return Stack(
+    key: key,
+    alignment: Alignment.center,
+    children: [
+      Positioned.fill(
+        child: HtmlElementView.fromTagName(
+          tagName: 'div',
+          isVisible: false,
+          onElementCreated: (Object element) {
+            try {
+              _bridge.configurePointerShield(element as JSObject);
+            } catch (_) {}
+          },
+        ),
+      ),
+      child,
+    ],
   );
 }
 
@@ -72,6 +100,7 @@ class _WebGoogleMapsCanvas extends StatefulWidget {
     required this.focusTarget,
     required this.locateNonce,
     required this.onSelectPoint,
+    this.onMapTap,
     required this.onError,
   });
 
@@ -81,6 +110,7 @@ class _WebGoogleMapsCanvas extends StatefulWidget {
   final MapFocusTarget? focusTarget;
   final int locateNonce;
   final ValueChanged<String> onSelectPoint;
+  final VoidCallback? onMapTap;
   final ValueChanged<String> onError;
 
   @override
@@ -91,6 +121,7 @@ class _WebGoogleMapsCanvasState extends State<_WebGoogleMapsCanvas> {
   late final int _instanceId;
   late final String _viewType;
   late final JSFunction _onSelectJs;
+  late final JSFunction _onMapTapJs;
   late final JSFunction _onErrorJs;
   late String _lastPointsJson;
   late String _lastConfigKey;
@@ -106,6 +137,9 @@ class _WebGoogleMapsCanvasState extends State<_WebGoogleMapsCanvas> {
 
     _onSelectJs = ((JSString pointId) {
       if (mounted) widget.onSelectPoint(pointId.toDart);
+    }).toJS;
+    _onMapTapJs = (() {
+      if (mounted) widget.onMapTap?.call();
     }).toJS;
     _onErrorJs = ((JSString message) {
       if (mounted) widget.onError(message.toDart);
@@ -129,6 +163,7 @@ class _WebGoogleMapsCanvasState extends State<_WebGoogleMapsCanvas> {
         _lastPointsJson.toJS,
         widget.selectedPointId?.toJS,
         _onSelectJs,
+        _onMapTapJs,
         _onErrorJs,
       );
       _mountedToJs = true;

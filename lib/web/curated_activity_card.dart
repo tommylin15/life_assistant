@@ -97,11 +97,18 @@ final curatedPageActionsProvider = FutureProvider.family<Map<String, dynamic>, S
 });
 
 class CuratedActivityCard extends ConsumerStatefulWidget {
-  const CuratedActivityCard({super.key, required this.items,
-    this.entry = 'explore', this.onChanged, this.actionIds});
+  const CuratedActivityCard({
+    super.key,
+    required this.items,
+    this.entry = 'explore',
+    this.onChanged,
+    this.onOpenMap,
+    this.actionIds,
+  });
   final List<Map<String, dynamic>> items;
   final String entry;
   final VoidCallback? onChanged;
+  final VoidCallback? onOpenMap;
   /// Optional list of all visible activity IDs on the current server page.
   /// One scoped request is shared by sibling cards instead of an N+1 fetch.
   final String? actionIds;
@@ -246,29 +253,31 @@ class _CuratedActivityCardState extends ConsumerState<CuratedActivityCard> {
         registrationDeadline.substring(0, 10).compareTo(today) < 0;
     final rawTags = item['tags'] as List? ?? (d['tags'] as List? ?? []);
     final tags = rawTags.map((e) => e?.toString() ?? '').where((s) => s.isNotEmpty).toList();
+    final venue = d['venue']?.toString().trim() ?? '';
+    final infoUrl = activityInfoUrl(item);
+    final compactWidth = MediaQuery.sizeOf(context).width < 440;
+    final badgeSize = compactWidth ? 38.0 : 46.0;
 
     return Card(
       clipBehavior: Clip.antiAlias,
       margin: const EdgeInsets.only(bottom: 12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: EdgeInsets.all(compactWidth ? 12 : 14),
           decoration: BoxDecoration(gradient: LinearGradient(
             colors: [accent.withValues(alpha: .14), theme.colorScheme.surface])),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(width: 52, height: 52,
+            Container(width: badgeSize, height: badgeSize,
               decoration: BoxDecoration(
                 color: accent.withValues(alpha: .15),
-                borderRadius: BorderRadius.circular(17)),
+                borderRadius: BorderRadius.circular(compactWidth ? 12 : 15)),
               child: Icon(urgent ? Icons.confirmation_number_outlined :
-                Icons.explore_outlined, color: accent, size: 28)),
-            const SizedBox(width: 12),
+                Icons.explore_outlined, color: accent, size: compactWidth ? 22 : 25)),
+            SizedBox(width: compactWidth ? 10 : 12),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(item['title']?.toString() ?? '未命名活動',
                 style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 5),
-              // Raw summary/evidence_summary are internal provenance notes.
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Wrap(spacing: 6, runSpacing: 6, children: [
                 if (urgent && activityDisplayDate(registrationOpen) != null)
                   _EventChip(Icons.event_outlined, '開報：${activityDisplayDate(registrationOpen)}'),
@@ -298,6 +307,56 @@ class _CuratedActivityCardState extends ConsumerState<CuratedActivityCard> {
                 if (widget.items.length > 1)
                   _EventChip(Icons.layers_outlined, '${widget.items.length} 個場次'),
               ]),
+              if (venue.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.pin_drop_outlined,
+                      size: 14,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        venue,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              if (infoUrl != null || widget.onOpenMap != null) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    if (infoUrl != null)
+                      ActionChip(
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        avatar: const Icon(Icons.open_in_new, size: 14),
+                        label: const Text('官網'),
+                        onPressed: () => ref
+                            .read(browserNavigationProvider)
+                            .openExternal(infoUrl.toString()),
+                      ),
+                    if (widget.onOpenMap != null)
+                      ActionChip(
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        avatar: const Icon(Icons.map_outlined, size: 14),
+                        label: const Text('地圖'),
+                        onPressed: widget.onOpenMap,
+                      ),
+                  ],
+                ),
+              ],
             ])),
             IconButton(
               key: ValueKey('activity-bookmark-${item['identity_key']}'),

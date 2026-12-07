@@ -252,6 +252,91 @@ class MapExplorerContractTests(unittest.TestCase):
             resp = client.get("/api/v1/map/items?layers=unknown_layer")
             self.assertEqual(resp.status_code, 422)
 
+    def test_ui_preferences_accept_map_in_pinned_and_more_order(self):
+        from app.api.ui_policies import FEATURES, UIPreferencesWrite
+
+        self.assertEqual(FEATURES["map"][0], "/more/map")
+        prefs = UIPreferencesWrite.model_validate({
+            "expected_revision": 0,
+            "pinned": ["tasks", "explore", "map"],
+            "more_order": ["explore", "food_discounts", "map"],
+            "home_cards": ["explore", "food_discounts"],
+        })
+        self.assertIn("map", prefs.pinned)
+        self.assertIn("map", prefs.more_order)
+
+
+class MapRolloutPolicyTests(IsolatedAsyncioTestCase):
+    async def test_map_inherits_explore_or_food_rollout_and_respects_explicit_hide(self):
+        from app.api.ui_policies import effective_features, feature_gate
+
+        def mock_db(rollouts: list[FeatureRollout], *, explicit_map: FeatureRollout | None = None):
+            db = AsyncMock()
+            exec_res = MagicMock()
+            exec_res.scalars.return_value.all.return_value = rollouts
+            db.execute.return_value = exec_res
+            db.get.return_value = explicit_map
+            return db
+
+        regular_user = {"sub": "u-regular", "email": "user@example.org"}
+        owner_user = {"sub": "u-owner", "email": "owner@example.org"}
+
+        # 1. Ordinary user gets map when explore is enabled for all (no explicit map row)
+        db_explore = mock_db([
+            FeatureRollout(feature_key="explore", status="enabled", audience="all", revision=1),
+            FeatureRollout(feature_key="food_discounts", status="hidden", audience="all", revision=1),
+            FeatureRollout(feature_key="opportunities", status="hidden", audience="all", revision=1),
+        ])
+        with patch.dict(os.environ, {"ALLOWED_GOOGLE_EMAIL": "owner@example.org"}):
+            feats = {item["key"]: item for item in await effective_features(db_explore, regular_user)}
+            self.assertTrue(feats["map"]["available"])
+            await feature_gate("map")(user=regular_user, db=db_explore)
+
+        # 2. Ordinary user gets map when only food_discounts is enabled for all
+        db_food = mock_db([
+            FeatureRollout(feature_key="explore", status="hidden", audience="all", revision=1),
+            FeatureRollout(feature_key="opportunities", status="hidden", audience="all", revision=1),
+            FeatureRollout(feature_key="food_discounts", status="enabled", audience="all", revision=1),
+        ])
+        with patch.dict(os.environ, {"ALLOWED_GOOGLE_EMAIL": "owner@example.org"}):
+            feats = {item["key"]: item for item in await effective_features(db_food, regular_user)}
+            self.assertTrue(feats["map"]["available"])
+            await feature_gate("map")(user=regular_user, db=db_food)
+
+        # 3. Ordinary user is blocked when all discovery dependencies are hidden
+        db_none = mock_db([
+            FeatureRollout(feature_key="explore", status="hidden", audience="all", revision=1),
+            FeatureRollout(feature_key="opportunities", status="hidden", audience="all", revision=1),
+            FeatureRollout(feature_key="food_discounts", status="hidden", audience="all", revision=1),
+        ])
+        with patch.dict(os.environ, {"ALLOWED_GOOGLE_EMAIL": "owner@example.org"}):
+            feats = {item["key"]: item for item in await effective_features(db_none, regular_user)}
+            self.assertFalse(feats["map"]["available"])
+            from fastapi import HTTPException
+            with self.assertRaises(HTTPException) as exc:
+                await feature_gate("map")(user=regular_user, db=db_none)
+            self.assertEqual(exc.exception.status_code, 403)
+            # Owner with beta/owner rollout still blocked if dependencies explicitly hidden
+            feats_owner = {item["key"]: item for item in await effective_features(db_none, owner_user)}
+            self.assertFalse(feats_owner["map"]["available"])
+
+        # 4. Explicit hidden policy on map overrides dependencies
+        hidden_map = FeatureRollout(feature_key="map", status="hidden", audience="all", revision=2)
+        db_hidden_map = mock_db(
+            [
+                FeatureRollout(feature_key="explore", status="enabled", audience="all", revision=1),
+                hidden_map,
+            ],
+            explicit_map=hidden_map,
+        )
+        with patch.dict(os.environ, {"ALLOWED_GOOGLE_EMAIL": "owner@example.org"}):
+            feats = {item["key"]: item for item in await effective_features(db_hidden_map, regular_user)}
+            self.assertFalse(feats["map"]["available"])
+            from fastapi import HTTPException
+            with self.assertRaises(HTTPException) as exc:
+                await feature_gate("map")(user=regular_user, db=db_hidden_map)
+            self.assertEqual(exc.exception.status_code, 403)
+
 
 @unittest.skipUnless(HAS_AIOSQLITE, "aiosqlite + sqlite3 required")
 class MapExplorerSqliteIntegrationTests(IsolatedAsyncioTestCase):

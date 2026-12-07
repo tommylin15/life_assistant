@@ -36,13 +36,14 @@ FEATURES = {
     "opportunities": ("/more/opportunities", "限時機會"),
     "explore": ("/more/explore", "活動探索"),
     "food_discounts": ("/more/food-discounts", "美食優惠"),
+    "map": ("/more/map", "探索地圖"),
     "drive": ("/more/drive", "Google Drive"),
     "integrations": ("/integrations", "Google 整合"),
     "life_inbox": ("/capture", "生活收件匣／快速新增"),
     "gmail_radar": ("/more/gmail-radar", "Gmail 智慧事項雷達"),
 }
 DEFAULT_PINNED = ["tasks", "calendar", "projects"]
-DEFAULT_MORE = ["notes", "habits", "events", "opportunities", "explore", "food_discounts", "shopping", "drive", "gmail_radar", "integrations"]
+DEFAULT_MORE = ["notes", "habits", "events", "opportunities", "explore", "food_discounts", "map", "shopping", "drive", "gmail_radar", "integrations"]
 DEFAULT_HOME = ["tasks", "calendar", "habits", "explore", "projects"]
 # Keep legacy "attention" valid for old clients and stored layouts; the Web UI
 # merges it into "tasks" without mutating tenant preferences or introducing DDL.
@@ -53,7 +54,7 @@ AI_PROVIDERS = ["gemini", "gemini_lite", "groq", "openrouter", "openai", "codex"
 # rollout row incorrectly says enabled/all.
 GENERAL_ACCOUNT_FEATURES = frozenset({
     "today", "tasks", "calendar", "integrations", "projects", "notes",
-    "habits", "shopping", "opportunities", "explore", "food_discounts",
+    "habits", "shopping", "opportunities", "explore", "food_discounts", "map",
     "life_inbox", "gmail_radar", "line",
 })
 OWNER_ONLY_FEATURES = frozenset(FEATURES) - GENERAL_ACCOUNT_FEATURES
@@ -70,7 +71,7 @@ def _permitted_for_account(key: str, user: dict, status: str, audience: str) -> 
 
 def _default_rollout(key: str) -> tuple[str, str]:
     # New curated feature stays owner-only until actual V3 E2E release.
-    return ("beta", "owner") if key in ("events", "opportunities", "explore", "food_discounts", "life_inbox", "line") else ("enabled", "owner" if key in OWNER_ONLY_FEATURES else "all")
+    return ("beta", "owner") if key in ("events", "opportunities", "explore", "food_discounts", "map", "life_inbox", "line") else ("enabled", "owner" if key in OWNER_ONLY_FEATURES else "all")
 
 
 
@@ -140,7 +141,7 @@ async def effective_features(db: AsyncSession, user: dict) -> list[dict]:
         policy = policies.get(key)
         status, audience = (
             (policy.status, policy.audience) if policy else
-            ("hidden", "owner") if (pre_0015 and key in ("events", "opportunities", "explore", "food_discounts", "life_inbox", "line")) else
+            ("hidden", "owner") if (pre_0015 and key in ("events", "opportunities", "explore", "food_discounts", "map", "life_inbox", "line")) else
             _default_rollout(key)
         )
         permitted = _permitted_for_account(key, user, status, audience)
@@ -152,6 +153,17 @@ async def effective_features(db: AsyncSession, user: dict) -> list[dict]:
                 permitted = False
         result.append({"key": key, "path": path, "title": title, "available": permitted,
                        "status": status, "audience": audience})
+    by_key = {item["key"]: item for item in result}
+    if "map" not in policies and "map" in by_key:
+        by_key["map"]["available"] = (
+            False
+            if pre_0015
+            else bool(
+                by_key.get("explore", {}).get("available")
+                or by_key.get("opportunities", {}).get("available")
+                or by_key.get("food_discounts", {}).get("available")
+            )
+        )
     return result
 
 
@@ -166,8 +178,29 @@ def feature_gate(key: str):
                 raise
             # Existing features retain their pre-rollout behavior while the
             # approved additive migration is pending; no new feature opens.
-            if key in ("events", "opportunities", "explore", "food_discounts", "life_inbox", "line"):
+            if key in ("events", "opportunities", "explore", "food_discounts", "map", "life_inbox", "line"):
                 raise HTTPException(503, "Curated feature requires verified migration") from exc
+            return
+        if key == "map" and row is None:
+            dep_rows = (
+                await db.execute(
+                    select(FeatureRollout).where(
+                        FeatureRollout.feature_key.in_(("explore", "opportunities", "food_discounts"))
+                    )
+                )
+            ).scalars().all()
+            dep_map = {r.feature_key: r for r in dep_rows}
+            allowed = False
+            for dep_key in ("explore", "opportunities", "food_discounts"):
+                dep_row = dep_map.get(dep_key)
+                dep_status, dep_audience = (
+                    (dep_row.status, dep_row.audience) if dep_row else _default_rollout(dep_key)
+                )
+                if _permitted_for_account(dep_key, user, dep_status, dep_audience):
+                    allowed = True
+                    break
+            if not allowed:
+                raise HTTPException(403, "Feature is not available")
             return
         status, audience = (row.status, row.audience) if row else _default_rollout(key)
         if not _permitted_for_account(key, user, status, audience):

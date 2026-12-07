@@ -74,7 +74,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
 
   Widget _groupMenu(BuildContext context, Map<String, bool>? flags,
       List<String> order, {required bool compact, required bool drawer}) {
-    bool enabled(String key) => flags?[key] ?? true;
+    bool enabled(String key) => _featureEnabled(flags, key);
     final groups = orderedNavigationGroups(order);
     return ListView(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
@@ -171,12 +171,23 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
     );
   }
 
+  bool _featureEnabled(Map<String, bool>? flags, String key) {
+    if (flags == null) return true;
+    if (key == 'map') {
+      if (flags.containsKey('map')) return flags['map'] == true;
+      return flags['explore'] == true ||
+          flags['opportunities'] == true ||
+          flags['food_discounts'] == true;
+    }
+    return flags[key] ?? true;
+  }
+
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final prefs = ref.watch(uiPreferencesProvider).asData?.value;
     final flags = ref.watch(effectiveFeaturesProvider).asData?.value;
-    bool enabled(String key) => flags?[key] ?? true;
+    bool enabled(String key) => _featureEnabled(flags, key);
     final stored = ((prefs?['more_order'] as List?)?.cast<String>() ??
         const <String>[]).map(canonicalNavKey);
     final order = normalizeNavigationOrder(stored);
@@ -210,7 +221,9 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
               icon: const Icon(Icons.add_circle_outline),
             ),
         ],
-        title: const Text('Life Assistant'),
+        title: Text(
+          widget.location.startsWith('/more/map') ? '探索地圖' : 'Life Assistant',
+        ),
         leading: desktop
             ? IconButton(
                 tooltip: _wideSidebar ? '收合左側選單' : '展開左側選單',
@@ -254,6 +267,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
       bottomNavigationBar: SafeArea(
         top: false,
         child: NavigationBar(
+          height: 62,
           selectedIndex: selectedBottomIndex(),
           onDestinationSelected: (index) => widget.onNavigate(bottom[index].path),
           destinations: [

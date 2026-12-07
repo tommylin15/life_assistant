@@ -267,7 +267,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
       bottomNavigationBar: SafeArea(
         top: false,
         child: NavigationBar(
-          height: 62,
+          height: 68,
           selectedIndex: selectedBottomIndex(),
           onDestinationSelected: (index) => widget.onNavigate(bottom[index].path),
           destinations: [

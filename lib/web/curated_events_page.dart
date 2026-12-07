@@ -230,14 +230,16 @@ class _CuratedEventsPageState extends ConsumerState<CuratedEventsPage> {
     var draftVerification = verification;
     var draftFee = fee;
     DateTime? draftFrom = from;
-    final distController = TextEditingController(text: draftDistrict);
+    var resetNonce = 0;
     final cityList = (options['cities'] as List? ?? const [])
         .whereType<String>()
         .where((e) => e.isNotEmpty)
+        .toSet()
         .toList();
     final catList = (options['categories'] as List? ?? const [])
         .whereType<String>()
         .where((e) => e.isNotEmpty)
+        .toSet()
         .toList();
 
     final applied = await showModalBottomSheet<bool>(
@@ -269,8 +271,8 @@ class _CuratedEventsPageState extends ConsumerState<CuratedEventsPage> {
                       ),
                       TextButton(
                         onPressed: () {
-                          distController.clear();
                           setSheetState(() {
+                            resetNonce++;
                             draftRegion = '';
                             draftCity = '';
                             draftCategory = '';
@@ -330,8 +332,9 @@ class _CuratedEventsPageState extends ConsumerState<CuratedEventsPage> {
                           ),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: TextField(
-                              controller: distController,
+                            child: TextFormField(
+                              key: ValueKey('activity-filter-district-$resetNonce'),
+                              initialValue: draftDistrict,
                               decoration: const InputDecoration(
                                 labelText: '行政區',
                                 hintText: '例：中正區',
@@ -401,7 +404,7 @@ class _CuratedEventsPageState extends ConsumerState<CuratedEventsPage> {
                             firstDate: DateTime(2000),
                             lastDate: DateTime(2100),
                           );
-                          if (picked != null) {
+                          if (picked != null && sheetCtx.mounted) {
                             setSheetState(() => draftFrom = picked);
                           }
                         },
@@ -427,7 +430,6 @@ class _CuratedEventsPageState extends ConsumerState<CuratedEventsPage> {
         },
       ),
     );
-    distController.dispose();
 
     if (applied == true && mounted) {
       filter(() {

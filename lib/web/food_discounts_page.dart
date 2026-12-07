@@ -297,10 +297,13 @@ class _FoodDiscountsPageState extends ConsumerState<FoodDiscountsPage> {
         ref.watch(foodDiscountsFiltersProvider).asData?.value ?? const {};
     final cities = (filters['cities'] as List? ?? const ['台北市', '新北市', '雙北通用'])
         .map((e) => e.toString())
+        .where((e) => e.isNotEmpty)
+        .toSet()
         .toList();
     final districts = (filters['districts'] as List? ?? const [])
         .map((e) => e.toString())
         .where((e) => e.isNotEmpty)
+        .toSet()
         .toList();
 
     final width = MediaQuery.sizeOf(context).width;

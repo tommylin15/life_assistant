@@ -9,6 +9,7 @@ import 'google_maps_canvas_contract.dart';
 @JS()
 extension type _GoogleMapsBridge._(JSObject _) implements JSObject {
   external JSObject createContainer(JSNumber viewId);
+  external JSObject createPointerShield();
   external void configurePointerShield(JSObject element);
   external void mount(
     JSNumber viewId,
@@ -42,6 +43,18 @@ extension type _GoogleMapsBridge._(JSObject _) implements JSObject {
 external _GoogleMapsBridge get _bridge;
 
 int _nextInstanceId = 1;
+const _pointerShieldViewType = 'life-gmap-pointer-shield';
+bool _pointerShieldRegistered = false;
+
+void _ensurePointerShieldRegistered() {
+  if (_pointerShieldRegistered) return;
+  _pointerShieldRegistered = true;
+  ui_web.platformViewRegistry.registerViewFactory(
+    _pointerShieldViewType,
+    (int _) => _bridge.createPointerShield(),
+    isVisible: false,
+  );
+}
 
 Widget buildGoogleMapsCanvas({
   Key? key,
@@ -71,20 +84,13 @@ Widget buildWebPointerShield({
   Key? key,
   required Widget child,
 }) {
+  _ensurePointerShieldRegistered();
   return Stack(
     key: key,
     alignment: Alignment.center,
     children: [
-      Positioned.fill(
-        child: HtmlElementView.fromTagName(
-          tagName: 'div',
-          isVisible: false,
-          onElementCreated: (Object element) {
-            try {
-              _bridge.configurePointerShield(element as JSObject);
-            } catch (_) {}
-          },
-        ),
+      const Positioned.fill(
+        child: HtmlElementView(viewType: _pointerShieldViewType),
       ),
       child,
     ],

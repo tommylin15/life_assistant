@@ -432,6 +432,12 @@
     });
   }
 
+  function createPointerShield() {
+    const el = document.createElement('div');
+    configurePointerShield(el);
+    return el;
+  }
+
   function createContainer(viewId) {
     const el = document.createElement('div');
     el.id = `life-gmap-${viewId}`;
@@ -571,6 +577,7 @@
   window.lifeAssistantGoogleMaps = {
     createContainer,
     configurePointerShield,
+    createPointerShield,
     mount,
     updatePoints,
     focusPoint,

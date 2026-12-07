@@ -168,7 +168,15 @@ class _PersonalizePageState extends ConsumerState<PersonalizePage> {
   }
 
   Widget _navigationTab(Map<String, bool>? flags) {
-    bool enabled(String key) => flags?[key] ?? true;
+    bool enabled(String key) {
+      if (flags == null) return true;
+      if (key == 'map' && !flags.containsKey('map')) {
+        return flags['explore'] == true ||
+            flags['opportunities'] == true ||
+            flags['food_discounts'] == true;
+      }
+      return flags[key] ?? true;
+    }
     final pins = availablePinKeys(
         (_draft!['pinned'] as List).cast<String>(), enabled);
     final candidates = lifeNavigationItems.keys

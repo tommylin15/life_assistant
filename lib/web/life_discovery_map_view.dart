@@ -1142,10 +1142,9 @@ class _LifeDiscoveryMapViewState extends ConsumerState<LifeDiscoveryMapView> {
           ),
           const SizedBox(height: 6),
           webPointerShieldBuilder(
-            child: SizedBox(
-              height: 38,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
                 children: [
                   if (showActivitiesChip)
                     Padding(
@@ -1436,7 +1435,8 @@ class _LifeDiscoveryMapViewState extends ConsumerState<LifeDiscoveryMapView> {
         if (!canRenderMap && selectedPoint == null && points.isNotEmpty) {
           selectedPoint = points.first;
         }
-        final activePointId = selectedPoint?['point_id']?.toString();
+        final activePoint = selectedPoint;
+        final activePointId = activePoint?['point_id']?.toString();
         final mappedItems = summary['mapped_items_count'] ?? 0;
         final approxItems = summary['approximate_items_count'] ?? 0;
 
@@ -1480,10 +1480,10 @@ class _LifeDiscoveryMapViewState extends ConsumerState<LifeDiscoveryMapView> {
                 selectedPointId: activePointId,
                 onSelect: _focusOnPoint,
               ),
-              if (selectedPoint != null) ...[
+              if (activePoint != null) ...[
                 const SizedBox(height: 10),
                 _FloatingPointCard(
-                  point: selectedPoint,
+                  point: activePoint,
                   selectedItemIndex: _selectedItemIndex,
                   onSelectItemIndex: (idx) =>
                       setState(() => _selectedItemIndex = idx),
@@ -1492,7 +1492,8 @@ class _LifeDiscoveryMapViewState extends ConsumerState<LifeDiscoveryMapView> {
                     _selectedItemIndex = 0;
                   }),
                   onExpandFull: () =>
-                      _openFullVenueSheet(context, selectedPoint!, query),
+                      _openFullVenueSheet(context, activePoint, query),
+                  scrollableBody: false,
                 ),
               ],
             ],
@@ -1560,7 +1561,7 @@ class _LifeDiscoveryMapViewState extends ConsumerState<LifeDiscoveryMapView> {
                     unmappedCount: unmapped.length,
                   ),
                 ),
-                if (selectedPoint == null)
+                if (activePoint == null)
                   Positioned(
                     left: 12,
                     right: 12,
@@ -1665,7 +1666,7 @@ class _LifeDiscoveryMapViewState extends ConsumerState<LifeDiscoveryMapView> {
                       ),
                       child: webPointerShieldBuilder(
                         child: _FloatingPointCard(
-                          point: selectedPoint,
+                          point: activePoint,
                           selectedItemIndex: _selectedItemIndex,
                           onSelectItemIndex: (idx) =>
                               setState(() => _selectedItemIndex = idx),
@@ -1674,7 +1675,7 @@ class _LifeDiscoveryMapViewState extends ConsumerState<LifeDiscoveryMapView> {
                             _selectedItemIndex = 0;
                           }),
                           onExpandFull: () =>
-                              _openFullVenueSheet(context, selectedPoint!, query),
+                              _openFullVenueSheet(context, activePoint, query),
                         ),
                       ),
                     ),
@@ -1695,6 +1696,7 @@ class _FloatingPointCard extends ConsumerWidget {
     required this.onSelectItemIndex,
     required this.onClose,
     required this.onExpandFull,
+    this.scrollableBody = true,
   });
 
   final Map<String, dynamic> point;
@@ -1702,6 +1704,7 @@ class _FloatingPointCard extends ConsumerWidget {
   final ValueChanged<int> onSelectItemIndex;
   final VoidCallback onClose;
   final VoidCallback onExpandFull;
+  final bool scrollableBody;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1715,6 +1718,9 @@ class _FloatingPointCard extends ConsumerWidget {
     final activeItem = items[safeIdx];
     final isFood = activeItem['layer'] == 'food_discounts';
     final accent = _pointAccentColor(point);
+    final bodyContent = isFood
+        ? _FloatingFoodBody(item: activeItem)
+        : _FloatingActivityBody(item: activeItem);
 
     return Material(
       key: const ValueKey('map-point-detail-panel'),
@@ -1824,38 +1830,56 @@ class _FloatingPointCard extends ConsumerWidget {
                         ? () => onSelectItemIndex(safeIdx + 1)
                         : () => onSelectItemIndex(0),
                   ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: items.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 6),
-                      itemBuilder: (_, idx) => Center(
-                        child: ChoiceChip(
-                          visualDensity: VisualDensity.compact,
-                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          label: Text(
-                            (items[idx]['title'] ?? '第 ${idx + 1} 筆').toString(),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                  const SizedBox(width: 6),
+                  if (items.length <= 6)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var idx = 0; idx < items.length; idx++)
+                          InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () => onSelectItemIndex(idx),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 3,
+                                vertical: 6,
+                              ),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 160),
+                                width: idx == safeIdx ? 16 : 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color: idx == safeIdx
+                                      ? accent
+                                      : theme.colorScheme.outlineVariant,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                              ),
+                            ),
                           ),
-                          selected: idx == safeIdx,
-                          onSelected: (_) => onSelectItemIndex(idx),
-                        ),
-                      ),
+                      ],
                     ),
+                  const Spacer(),
+                  TextButton(
+                    visualDensity: VisualDensity.compact,
+                    onPressed: onExpandFull,
+                    child: Text('全部 ${items.length} 筆'),
                   ),
                 ],
               ),
             ),
-          Flexible(
-            child: SingleChildScrollView(
+          if (scrollableBody)
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+                child: bodyContent,
+              ),
+            )
+          else
+            Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-              child: isFood
-                  ? _FloatingFoodBody(item: activeItem)
-                  : _FloatingActivityBody(item: activeItem),
+              child: bodyContent,
             ),
-          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
             child: isFood

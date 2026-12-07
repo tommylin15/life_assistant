@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi import Response
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import current_user
 from app.api.curated import CuratedBatchIn, ingest_curated_batch
@@ -271,7 +272,7 @@ class MapRolloutPolicyTests(IsolatedAsyncioTestCase):
         from app.api.ui_policies import effective_features, feature_gate
 
         def mock_db(rollouts: list[FeatureRollout], *, explicit_map: FeatureRollout | None = None):
-            db = AsyncMock()
+            db = AsyncMock(spec=AsyncSession)
             exec_res = MagicMock()
             exec_res.scalars.return_value.all.return_value = rollouts
             db.execute.return_value = exec_res

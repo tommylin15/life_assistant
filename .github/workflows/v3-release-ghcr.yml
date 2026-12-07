@@ -18,6 +18,11 @@ on:
         required: true
         default: false
         type: boolean
+      rollout_latest_bundle:
+        description: "Roll out the latest ENABLED life-assistant-bundle revision (via staging proof for promotion) without requiring enable_line=true"
+        required: false
+        default: false
+        type: boolean
       auto_staging:
         description: "Internal: auto-CI dispatch; protect an existing LINE-enabled staging site"
         required: false
@@ -167,7 +172,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "${{ inputs.enable_line }}" == "true" && "${{ inputs.promote }}" == "true" ]]; then
+          BUNDLE_ROLLOUT="false"
+          if [[ "${{ inputs.enable_line }}" == "true" || "${{ inputs.rollout_latest_bundle }}" == "true" ]]; then
+            BUNDLE_ROLLOUT="true"
+          fi
+          if [[ "$BUNDLE_ROLLOUT" == "true" && "${{ inputs.promote }}" == "true" ]]; then
             # Promotion reuses the same immutable version proven by a successful
             # staging run for this exact SHA, even if a newer bundle now exists.
             NAME="line-stage-$RELEASE_SHA"
@@ -177,7 +186,7 @@ jobs:
                         select(.workflow_run.id!=null)] |
                         sort_by(.created_at) | last | .workflow_run.id // empty' <<< "$META")"
             if [[ ! "$RUN_ID" =~ ^[1-9][0-9]*$ ]]; then
-              echo "::error::No successful staging LINE proof for this SHA"; exit 1
+              echo "::error::No successful staging bundle proof for this SHA"; exit 1
             fi
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" |
               jq -e --arg sha "$RELEASE_SHA" '
@@ -193,7 +202,7 @@ jobs:
               --release-sha "$RELEASE_SHA" \
               --receipt "$RUNNER_TEMP/line-stage-proof/line-stage-proof.json")"
             echo "bundle_source=PRIOR_SUCCESSFUL_STAGING run=$RUN_ID" >> "$GITHUB_STEP_SUMMARY"
-          elif [[ "${{ inputs.enable_line }}" == "true" ]]; then
+          elif [[ "$BUNDLE_ROLLOUT" == "true" ]]; then
             VERSION="$(python scripts/resolve_life_bundle.py --mode latest \
               --project "$GCP_PROJECT_ID" --region "$GCP_REGION")"
             echo "bundle_source=LATEST_ENABLED_FOR_STAGING" >> "$GITHUB_STEP_SUMMARY"
@@ -323,7 +332,7 @@ jobs:
           gcloud run revisions describe "$REVISION" \
             --project "$GCP_PROJECT_ID" --region "$GCP_REGION" --format=json \
             > "$RUNNER_TEMP/v3-candidate-revision.json"
-          if [[ "${{ inputs.enable_line }}" == "true" ]]; then
+          if [[ "${{ inputs.enable_line }}" == "true" || "${{ inputs.rollout_latest_bundle }}" == "true" ]]; then
             EXPECTED_BUNDLE_NAME="${LINE_BUNDLE_REF%:*}"
             EXPECTED_BUNDLE_VERSION="${LINE_BUNDLE_REF##*:}"
             jq -e --arg name "$EXPECTED_BUNDLE_NAME" --arg version "$EXPECTED_BUNDLE_VERSION" '
@@ -906,7 +915,7 @@ jobs:
       # A successful non-promotion staging run provides a non-secret, immutable
       # version proof for later promotion of exactly the same Git SHA.
       - name: Prepare successful LINE staging bundle proof
-        if: ${{ success() && inputs.enable_line && inputs.publish_staging && !inputs.promote }}
+        if: ${{ success() && (inputs.enable_line || inputs.rollout_latest_bundle) && inputs.publish_staging && !inputs.promote }}
         shell: bash
         run: |
           python scripts/resolve_life_bundle.py --mode write-proof \
@@ -915,7 +924,7 @@ jobs:
             --output "$RUNNER_TEMP/line-stage-proof.json"
 
       - name: Save LINE staging bundle proof for production promotion
-        if: ${{ success() && inputs.enable_line && inputs.publish_staging && !inputs.promote }}
+        if: ${{ success() && (inputs.enable_line || inputs.rollout_latest_bundle) && inputs.publish_staging && !inputs.promote }}
         uses: actions/upload-artifact@v4
         with:
           name: line-stage-${{ github.sha }}

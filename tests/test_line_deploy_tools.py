@@ -100,3 +100,22 @@ class LineDeployTests(unittest.TestCase):
         self.assertEqual(len(result['areas']),6)
         self.assertEqual(sum(x['bounds']['width']*x['bounds']['height'] for x in result['areas']),2500*1686)
         self.assertTrue(all(x['action']['uri'].startswith('https://liff.line.me/123-abc?') for x in result['areas']))
+
+    def test_v3_release_supports_decoupled_bundle_rollout_with_staging_proof(self):
+        release = (ROOT / '.github/workflows/v3-release-ghcr.yml').read_text(encoding='utf-8')
+        self.assertIn('rollout_latest_bundle:', release)
+        self.assertIn(
+            'if [[ "${{ inputs.enable_line }}" == "true" || "${{ inputs.rollout_latest_bundle }}" == "true" ]]; then\n            BUNDLE_ROLLOUT="true"',
+            release,
+        )
+        self.assertIn('resolve_life_bundle.py --mode staged', release)
+        self.assertIn('resolve_life_bundle.py --mode latest', release)
+        self.assertIn('resolve_life_bundle.py --mode preserve-live', release)
+        self.assertIn(
+            'if [[ "${{ inputs.enable_line }}" == "true" || "${{ inputs.rollout_latest_bundle }}" == "true" ]]; then\n            EXPECTED_BUNDLE_NAME=',
+            release,
+        )
+        self.assertIn(
+            'success() && (inputs.enable_line || inputs.rollout_latest_bundle) && inputs.publish_staging && !inputs.promote',
+            release,
+        )

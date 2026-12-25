@@ -88,7 +88,7 @@ class SupertasteParser(HTMLParser):
 
 
 def fetch_supertaste_deals() -> list[dict]:
-    url = "https://supertaste.tvbs.com.tw/food"
+    url = "https://supertaste.tvbs.com.tw/category/food"
     logger.info("Fetching TVBS Supertaste food discounts...")
     try:
         resp = smart_request(

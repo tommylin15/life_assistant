@@ -4,14 +4,21 @@ Executes Step 02-04 qualification & handoff generation and Step 04.5 Life Postgr
 Complies with 03-qualification.md, 04-upsert.md, and PROJECT_RULES.md.
 """
 import asyncio
+import ctypes
 import gzip
 import hashlib
 import json
 import logging
 import os
 import re
+import shutil
 import sys
 import zipfile
+
+try:
+    ctypes.CDLL("/mnt/stateful_partition/antigravity/.local/lib/libstdc++.so.6", mode=ctypes.RTLD_GLOBAL)
+except Exception:
+    pass
 from datetime import datetime, timezone, timedelta, date
 from decimal import Decimal
 from pathlib import Path
@@ -28,7 +35,9 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger(__name__)
 
 TPE_TZ = timezone(timedelta(hours=8))
-NOW_TPE_STR = "2026-10-28T04:00:00+08:00"
+_NOW_TPE = datetime.now(TPE_TZ).replace(microsecond=0)
+TODAY_TPE = _NOW_TPE.strftime("%Y-%m-%d")
+NOW_TPE_STR = _NOW_TPE.isoformat()
 
 HANDOFF_LOCAL = Path("/tmp/tw_sheets/台灣活動｜交接資料.xlsx")
 HANDOFF_DRIVE = Path("/mnt/stateful_partition/antigravity/gdrive/agy_workspace/life_assistantGPT/台灣活動探索｜排程步驟/台灣活動｜交接資料.xlsx")
@@ -36,8 +45,21 @@ HANDOFF_DRIVE = Path("/mnt/stateful_partition/antigravity/gdrive/agy_workspace/l
 POOL_LOCAL = Path("/tmp/tw_sheets/台灣活動｜精選池（Excel相容）.xlsx")
 POOL_DRIVE = Path("/mnt/stateful_partition/antigravity/gdrive/agy_workspace/life_assistantGPT/台灣活動探索｜排程步驟/台灣活動｜精選池（Excel相容）.xlsx")
 
-CULTURE_SNAPSHOT = Path("/mnt/stateful_partition/antigravity/gdrive/agy_workspace/life_assistantGPT/台灣活動探索｜排程步驟/官方來源快照/culture-2026-10-28.json.gz")
-TOURISM_SNAPSHOT = Path("/mnt/stateful_partition/antigravity/gdrive/agy_workspace/life_assistantGPT/台灣活動探索｜排程步驟/官方來源快照/tourism-2026-10-28.zip")
+SNAPSHOT_DIR = Path("/mnt/stateful_partition/antigravity/gdrive/agy_workspace/life_assistantGPT/台灣活動探索｜排程步驟/官方來源快照")
+
+
+def _resolve_latest_snapshot(prefix: str, suffix: str) -> Path:
+    preferred = SNAPSHOT_DIR / f"{prefix}-{TODAY_TPE}{suffix}"
+    if preferred.exists():
+        return preferred
+    matches = sorted(SNAPSHOT_DIR.glob(f"{prefix}-*{suffix}"))
+    if matches:
+        return matches[-1]
+    return preferred
+
+
+CULTURE_SNAPSHOT = _resolve_latest_snapshot("culture", ".json.gz")
+TOURISM_SNAPSHOT = _resolve_latest_snapshot("tourism", ".zip")
 
 
 def canonical_hash(record_dict: Dict[str, Any]) -> str:
@@ -142,7 +164,7 @@ def extract_tourism_candidates(existing_keys: Dict[str, str]) -> List[Dict[str, 
         tourism_data = json.loads(b.decode("utf-8"))
 
     events = tourism_data.get("Events", [])
-    active = [e for e in events if e.get("EndDateTime") and e.get("EndDateTime")[:10] >= "2026-10-28"]
+    active = [e for e in events if e.get("EndDateTime") and e.get("EndDateTime")[:10] >= TODAY_TPE]
     logger.info(f"Loaded {len(active)} active Tourism events from snapshot")
 
     candidates = []
@@ -277,7 +299,7 @@ def extract_culture_candidates(existing_keys: Dict[str, str], limit: int = 100) 
         end_raw = item.get("endDate", "").strip().replace("/", "-")
         if not start_raw or not end_raw:
             continue
-        if end_raw < "2026-10-28":
+        if end_raw < TODAY_TPE:
             continue
 
         start_dt = f"{start_raw}T09:00:00+08:00"
@@ -359,6 +381,13 @@ def extract_culture_candidates(existing_keys: Dict[str, str], limit: int = 100) 
 
 async def main():
     logger.info("=== Starting Snapshots Ingestion into Curated Pool & Life DB ===")
+    logger.info(f"Using TODAY_TPE={TODAY_TPE}, NOW_TPE_STR={NOW_TPE_STR}")
+    logger.info(f"Snapshots: culture={CULTURE_SNAPSHOT.name}, tourism={TOURISM_SNAPSHOT.name}")
+    HANDOFF_LOCAL.parent.mkdir(parents=True, exist_ok=True)
+    if HANDOFF_DRIVE.exists():
+        shutil.copy2(HANDOFF_DRIVE, HANDOFF_LOCAL)
+        logger.info(f"Copied latest Drive handoff sheet {HANDOFF_DRIVE} -> {HANDOFF_LOCAL}")
+
     existing_db = await get_existing_db_keys()
     logger.info(f"Current PostgreSQL curated_activities count: {len(existing_db)}")
 
@@ -433,7 +462,6 @@ async def main():
     logger.info(f"Appended {added_count} new READY records to {HANDOFF_LOCAL}")
 
     # Sync to Drive handoff copy
-    import shutil
     shutil.copy2(HANDOFF_LOCAL, HANDOFF_DRIVE)
     logger.info(f"Synchronized updated handoff sheet to {HANDOFF_DRIVE}")
 

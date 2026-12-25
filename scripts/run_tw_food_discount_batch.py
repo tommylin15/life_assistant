@@ -149,7 +149,7 @@ def export_sheet_from_gdrive(target_dir: Path, filename: str = SHEET_FILENAME, r
     return local_path
 
 
-def upload_sheet_to_gdrive(local_path: Path) -> None:
+def upload_sheet_to_gdrive(local_path: Path, import_as_google_sheet: bool = False) -> None:
     cmd = [
         RCLONE_BIN,
         "copyto",
@@ -158,7 +158,19 @@ def upload_sheet_to_gdrive(local_path: Path) -> None:
         "--config",
         RCLONE_CONF,
     ]
-    subprocess.run(cmd, check=True)
+    if import_as_google_sheet:
+        cmd.extend(["--drive-import-formats", "xlsx"])
+    res = subprocess.run(cmd, check=False, capture_output=True, text=True)
+    if res.returncode != 0:
+        if not import_as_google_sheet and "can't update google document type" in (res.stderr or "").lower():
+            retry_cmd = [*cmd, "--drive-import-formats", "xlsx"]
+            retry_res = subprocess.run(retry_cmd, check=False, capture_output=True, text=True)
+            if retry_res.returncode == 0:
+                return
+            raise RuntimeError(
+                f"rclone upload retry with --drive-import-formats xlsx failed: {retry_res.stderr or retry_res.stdout}"
+            )
+        raise RuntimeError(f"rclone upload failed: {res.stderr or res.stdout}")
 
 
 def parse_excel_date(raw: str | None) -> date | None:

@@ -83,6 +83,14 @@ DEFAULT_TW_PROXY_DOMAINS: Dict[str, Dict[str, str]] = {
     "www.kinmen.gov.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "金門縣政府官網"},
     "serv.gcis.nat.gov.tw": {"route": "TW_PROXY", "reason": "OVERSEAS_CONNECTION_TIMEOUT", "note": "經濟部商業發展署商圈與市集"},
     "www.beclass.com": {"route": "TW_PROXY", "reason": "OVERSEAS_BLOCKED", "note": "BeClass 活動報名平台"},
+    "www.travel.taipei": {"route": "TW_PROXY", "reason": "TW_OFFICIAL_SITE", "note": "臺北旅遊網"},
+    "www.chiayiband.com.tw": {"route": "TW_PROXY", "reason": "TW_OFFICIAL_SITE", "note": "嘉義市國際管樂節官網"},
+    "tourism.hsinchu.gov.tw": {"route": "TW_PROXY", "reason": "TW_OFFICIAL_SITE", "note": "新竹市觀光旅遊網"},
+    "www.hchcc.gov.tw": {"route": "TW_PROXY", "reason": "TW_OFFICIAL_SITE", "note": "新竹縣政府文化局"},
+    "tour-hualien.hl.gov.tw": {"route": "TW_PROXY", "reason": "TW_OFFICIAL_SITE", "note": "花蓮觀光資訊網"},
+    "pier2.org": {"route": "TW_PROXY", "reason": "TW_OFFICIAL_SITE", "note": "駁二藝術特區官網"},
+    "supertaste.tvbs.com.tw": {"route": "TW_PROXY", "reason": "TW_FOOD_DISCOUNT_SOURCE", "note": "TVBS 食尚玩家美食優惠專區"},
+    "www.ptt.cc": {"route": "TW_PROXY", "reason": "TW_FOOD_DISCOUNT_SOURCE", "note": "PTT Lifeismoney 省錢板"},
 }
 
 BLOCKED_HTTP_STATUSES = frozenset({403, 429, 502, 503, 504})
@@ -94,10 +102,12 @@ class TWRequestRouter:
         cache_path: Path = LOCAL_CACHE_PATH,
         drive_sync_path: Optional[Path] = DRIVE_CACHE_PATH,
         proxy_url: str = DEFAULT_PROXY_URL,
+        force_proxy: Optional[bool] = None,
     ):
         self.cache_path = cache_path
         self.drive_sync_path = drive_sync_path
         self.proxy_url = proxy_url
+        self.force_proxy = force_proxy
         self.routes: Dict[str, Dict[str, Any]] = {}
         self._cached_token: Optional[str] = None
         self.blocked_log: list[Dict[str, Any]] = []
@@ -144,7 +154,14 @@ class TWRequestRouter:
             except Exception as e:
                 logger.debug(f"Skip routing cache sync to Drive: {e}")
 
+    def _should_force_proxy(self) -> bool:
+        if self.force_proxy is not None:
+            return self.force_proxy
+        return os.environ.get("TW_PROXY_FORCE_ALL", "0").strip().lower() in ("1", "true", "yes")
+
     def is_proxy_required(self, domain: str) -> bool:
+        if self._should_force_proxy():
+            return True
         norm_domain = domain.lower().strip()
         route_info = self.routes.get(norm_domain)
         if route_info and route_info.get("route") == "TW_PROXY":
@@ -231,7 +248,7 @@ class TWRequestRouter:
         domain = parsed.netloc.split(":")[0].lower()
         req_headers = self._build_headers(domain, headers)
 
-        # 1. 若網域已標記需走台灣 Proxy，直接透過 Cloud Run / Cloud Function Proxy 請求
+        # 1. 若網域已標記需走台灣 Proxy（或 TW_PROXY_FORCE_ALL=1），優先透過 Cloud Run Proxy 請求
         if allow_proxy and self.is_proxy_required(domain):
             logger.info(f"[ROUTER] Domain '{domain}' is cached as TW_PROXY; routing via Taiwan Proxy...")
             resp = self._call_proxy(
@@ -242,6 +259,20 @@ class TWRequestRouter:
                 stream=stream,
                 **kwargs,
             )
+            if resp.status_code == 400 and "target_not_allowed" in (getattr(resp, "text", "") or ""):
+                logger.warning(
+                    f"[ROUTER] Domain '{domain}' not in TW_PROXY allowlist (400 target_not_allowed); "
+                    "falling back to direct request..."
+                )
+                direct_resp = requests.request(
+                    method=method,
+                    url=url,
+                    headers=req_headers,
+                    timeout=timeout,
+                    stream=stream,
+                    **kwargs,
+                )
+                return direct_resp, "DIRECT"
             return resp, "TW_PROXY"
 
         # 2. 先以有限超時嘗試直連，若遇 403 或逾時／連線錯誤再自動改走台灣 Proxy

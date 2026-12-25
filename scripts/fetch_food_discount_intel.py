@@ -15,11 +15,18 @@ from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 import json
 import logging
+import os
 from pathlib import Path
 import re
 import sys
 import urllib.parse
-import urllib.request
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "backend") not in sys.path:
+    sys.path.insert(0, str(ROOT / "backend"))
+os.environ.setdefault("TW_PROXY_FORCE_ALL", "1")
+
+from app.services.tw_request_router import smart_request
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
@@ -83,10 +90,17 @@ class SupertasteParser(HTMLParser):
 def fetch_supertaste_deals() -> list[dict]:
     url = "https://supertaste.tvbs.com.tw/food"
     logger.info("Fetching TVBS Supertaste food discounts...")
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            html = resp.read().decode("utf-8", errors="replace")
+        resp = smart_request(
+            url,
+            method="GET",
+            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"},
+            timeout=20.0,
+        )
+        if resp.status_code != 200:
+            logger.warning(f"Failed to fetch Supertaste: HTTP {resp.status_code}")
+            return []
+        html = resp.text
     except Exception as e:
         logger.warning(f"Failed to fetch Supertaste: {e}")
         return []
@@ -124,16 +138,20 @@ def fetch_ptt_lifeismoney_deals() -> list[dict]:
     for term in search_terms:
         encoded_term = urllib.parse.quote(term)
         url = f"https://www.ptt.cc/bbs/Lifeismoney/search?q={encoded_term}"
-        req = urllib.request.Request(
-            url,
-            headers={
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-                "Cookie": "over18=1",
-            },
-        )
         try:
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                html = resp.read().decode("utf-8", errors="replace")
+            resp = smart_request(
+                url,
+                method="GET",
+                headers={
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+                    "Cookie": "over18=1",
+                },
+                timeout=20.0,
+            )
+            if resp.status_code != 200:
+                logger.warning(f"Failed to fetch PTT for term '{term}': HTTP {resp.status_code}")
+                continue
+            html = resp.text
         except Exception as e:
             logger.warning(f"Failed to fetch PTT for term '{term}': {e}")
             continue

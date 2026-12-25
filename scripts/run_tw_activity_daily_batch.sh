@@ -11,11 +11,15 @@ cd "${PROJECT_ROOT}"
 
 export PATH="/mnt/stateful_partition/antigravity/.local/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
 export PYTHONPATH="backend:.":${PYTHONPATH:-}
+export TW_PROXY_FORCE_ALL=1
 
 TODAY_TPE=$(TZ="Asia/Taipei" date +"%Y%m%d")
 TODAY_ISO=$(TZ="Asia/Taipei" date +"%Y-%m-%d")
 
 echo "=== [1/4] Starting Taiwan Activity Discovery Daily Batch for ${TODAY_ISO} (Asia/Taipei) ==="
+
+echo "Fetching official government snapshots via TW_PROXY..."
+.venv/bin/python3 scripts/fetch_official_snapshots.py
 
 BATCH_SCRIPT="scripts/execute_tw_batch_${TODAY_TPE}.py"
 

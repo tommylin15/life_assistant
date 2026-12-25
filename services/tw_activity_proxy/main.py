@@ -29,6 +29,7 @@ LIFE_HOSTS = frozenset({
     "kktix.cc", "eventgo.tw", "ezgo.ardswc.gov.tw",
     "www.tyfa.com.tw", "www.ardswc.gov.tw",
     "tourism.hccg.gov.tw",
+    "supertaste.tvbs.com.tw", "www.ptt.cc",
 })
 JANUS_HOST = "mis.twse.com.tw"
 ALLOWED_HOSTS = LIFE_HOSTS | {JANUS_HOST}

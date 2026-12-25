@@ -624,7 +624,7 @@ def main() -> int:
 
     xlsx_path = args.xlsx_path or export_sheet_from_gdrive(args.export_dir, SHEET_FILENAME, required=True)
     handoff_path = args.handoff_path or (args.export_dir / HANDOFF_FILENAME)
-    if args.handoff_path is None and not handoff_path.exists():
+    if args.handoff_path is None:
         export_sheet_from_gdrive(args.export_dir, HANDOFF_FILENAME, required=False)
 
     records, diag = extract_candidates(xlsx_path)

@@ -7,6 +7,6 @@
   ],
   "traffic_policy": "candidate-smoke-before-promotion",
   "rollback": "last-serving-revision",
-  "attempt": 6,
-  "purpose": "Host-scoped TWCA X509 strict Subject Key Identifier compatibility; preserve verified CA and hostname, Life tourism ZIP + MIS on zero-traffic candidate before any promotion."
+  "attempt": 7,
+  "purpose": "Add supertaste.tvbs.com.tw and www.ptt.cc to LIFE_HOSTS allowlist for food discount discovery via TW_PROXY."
 }

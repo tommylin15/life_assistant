@@ -5,11 +5,12 @@ import re
 from typing import Literal
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.auth import current_user
+from app.api.auth import optional_current_user
+from app.services.public_rate_limit import enforce_public_rate_limit
 from app.api.curated import (
     REGIONS,
     TAIPEI,
@@ -63,8 +64,8 @@ _PRECISION_RANK = {
 }
 
 
-async def _permitted_map_layers(db: AsyncSession, user: dict) -> list[str]:
-    if not user or not isinstance(db, AsyncSession):
+async def _permitted_map_layers(db: AsyncSession, user: dict | None) -> list[str]:
+    if not isinstance(db, AsyncSession):
         return list(VALID_LAYERS)
     features = await effective_features(db, user)
     available = {item["key"]: bool(item.get("available")) for item in features}
@@ -134,22 +135,26 @@ def _clean_venue_label(
 @router.get("/config")
 async def get_map_config(
     response: Response,
-    _user: dict = Depends(current_user),
+    request: Request = None,
+    _user: dict | None = Depends(optional_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    is_anonymous = _user is None
+    if is_anonymous:
+        enforce_public_rate_limit(request, bucket_name="map_config")
     available_layers = await _permitted_map_layers(db, _user)
     if not available_layers:
         raise HTTPException(403, "Map features unavailable")
     browser_key = get_maps_browser_api_key()
     server_key = get_maps_server_api_key()
     map_id = get_maps_map_id()
-    response.headers["Cache-Control"] = "no-store"
+    response.headers["Cache-Control"] = "public, max-age=60" if is_anonymous else "no-store"
     return {
         "configured": bool(browser_key),
         "provider": "google_maps",
         "browser_api_key": browser_key,
         "map_id": map_id,
-        "geocoding_configured": bool(server_key),
+        "geocoding_configured": False if is_anonymous else bool(server_key),
         "default_center": {"lat": 23.75, "lng": 120.95},
         "default_zoom": 8,
         "available_layers": available_layers,
@@ -159,6 +164,7 @@ async def get_map_config(
 @router.get("/items")
 async def list_map_items(
     response: Response,
+    request: Request = None,
     layers: str = Query("activities", max_length=64),
     keyword: str | None = Query(None, max_length=120),
     region: Literal["north", "central", "south", "east", "islands"] | None = None,
@@ -174,9 +180,14 @@ async def list_map_items(
     offer_type: Literal["bogo", "second_cup", "percent"] | None = None,
     include_approximate: bool = True,
     limit: int = Query(300, ge=1, le=500),
-    _user: dict = Depends(current_user),
+    _user: dict | None = Depends(optional_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    is_anonymous = _user is None
+    if is_anonymous:
+        enforce_public_rate_limit(request, bucket_name="map_items")
+        if saved_only:
+            raise HTTPException(401, "Login required to filter saved map items")
     # Normalize FastAPI Query descriptors when invoked directly in unit tests.
     if not isinstance(layers, str):
         layers = "activities"
@@ -221,7 +232,7 @@ async def list_map_items(
     if "activities" in active_layers:
         saved_activity_ids: set[str] = set()
         saved_parent_groups: set[str] = set()
-        user_sub = _user.get("sub", "")
+        user_sub = (_user or {}).get("sub", "")
         if user_sub:
             saved_rows = (
                 await db.execute(
@@ -631,7 +642,7 @@ async def list_map_items(
     for point in points:
         point["layers"].sort()
 
-    response.headers["Cache-Control"] = "no-store"
+    response.headers["Cache-Control"] = "public, max-age=60" if is_anonymous else "no-store"
     return {
         "points": points,
         "unmapped": unmapped,

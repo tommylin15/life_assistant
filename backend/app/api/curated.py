@@ -12,14 +12,15 @@ from decimal import Decimal
 from typing import Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import case, func, select, or_, cast, String
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.auth import current_user
+from app.api.auth import current_user, optional_current_user
 from app.api.ui_policies import feature_gate
+from app.services.public_rate_limit import enforce_public_rate_limit
 from app.db.session import get_db
 from app.errors import current_request_id
 from app.models.curated import CuratedActivity
@@ -308,13 +309,14 @@ def _activity_filters(statement, *, entry, quick, keyword, region, city, distric
 @router.get("/curated")
 async def list_curated(
     response: Response,
+    request: Request = None,
     limit: int = Query(5, ge=1, le=50),
     offset: int = Query(0, ge=0, le=50000),
     city: str | None = Query(None, max_length=100),
     category: str | None = Query(None, max_length=100),
     starts_from: date | None = None,
     min_importance: int = Query(1, ge=1, le=5),  # legacy connector compatibility only
-    _user: dict = Depends(current_user),
+    _user: dict | None = Depends(optional_current_user),
     db: AsyncSession = Depends(get_db),
     entry: Literal["all", "opportunities", "explore"] = "all",
     keyword: str | None = Query(None, max_length=120),
@@ -326,7 +328,12 @@ async def list_curated(
     verification_status: Literal["unknown", "pending_review", "verified"] | None = None,
     as_of: datetime | None = Query(None, description="UTC snapshot from first page"),
 ):
-    if _user and isinstance(db, AsyncSession):
+    is_anonymous = _user is None
+    if is_anonymous:
+        enforce_public_rate_limit(request, bucket_name="curated")
+        if saved_only:
+            raise HTTPException(401, "Login required to filter saved activities")
+    if (_user is None or bool(_user)) and isinstance(db, AsyncSession):
         if entry == "explore":
             # Unified activity listing inherits either legacy activity entitlement.
             from app.api.ui_policies import effective_features
@@ -359,11 +366,12 @@ async def list_curated(
     ):
         raise HTTPException(422, "Unsupported quick filter")
     group = _group_key()
+    user_sub = (_user or {}).get("sub")
     statement = _activity_filters(
         select(CuratedActivity), entry=entry, quick=quick,
         keyword=keyword, region=region, city=city, district=district,
         category=category, fee_kind=fee_kind, starts_from=starts_from,
-        today=today, saved_only=saved_only, user_sub=_user.get("sub"),
+        today=today, saved_only=saved_only, user_sub=user_sub,
     )
     if verification_status:
         # JSON metadata is additive: no table migration or v1 30-column break.
@@ -373,23 +381,24 @@ async def list_curated(
         )
         statement = statement.where(stored_verification == verification_status)
     statement = statement.where(CuratedActivity.created_at <= snapshot)
-    # Legacy child saves and newer main saves both make the whole group saved.
-    saves = (select(group.label("g"))
-             .select_from(CuratedActivity)
-             .join(CuratedPersonalAction, and_(
-                 CuratedPersonalAction.kind == "save",
-                 CuratedPersonalAction.active.is_(True),
-                 CuratedPersonalAction.user_sub == _user.get("sub", ""),
-                 or_(
-                     # Legacy child saves remain visible until the next toggle.
-                     CuratedPersonalAction.activity_id == CuratedActivity.identity_key,
-                     # V3 stable parent saves survive canonical URL changes.
-                     CuratedPersonalAction.payload["parent_group"].as_string() == group,
-                 ),
-             ))
-             .distinct().subquery())
-    if saved_only:
-        statement = statement.where(group.in_(select(saves.c.g)))
+    saves = None
+    if user_sub:
+        saves = (select(group.label("g"))
+                 .select_from(CuratedActivity)
+                 .join(CuratedPersonalAction, and_(
+                     CuratedPersonalAction.kind == "save",
+                     CuratedPersonalAction.active.is_(True),
+                     CuratedPersonalAction.user_sub == user_sub,
+                     or_(
+                         # Legacy child saves remain visible until the next toggle.
+                         CuratedPersonalAction.activity_id == CuratedActivity.identity_key,
+                         # V3 stable parent saves survive canonical URL changes.
+                         CuratedPersonalAction.payload["parent_group"].as_string() == group,
+                     ),
+                 ))
+                 .distinct().subquery())
+        if saved_only:
+            statement = statement.where(group.in_(select(saves.c.g)))
     opening = _registration_open_date()
     deadline = _taipei_deadline_date()
     # Registration dates are not interchangeable with activity dates.
@@ -441,9 +450,9 @@ async def list_curated(
         item.identity_key,
     ))
     saved_page = set()
-    if keys:
+    if keys and saves is not None:
         saved_page = set((await db.scalars(select(saves.c.g).where(saves.c.g.in_(keys)))).all())
-    response.headers["Cache-Control"] = "no-store"
+    response.headers["Cache-Control"] = "public, max-age=60" if is_anonymous else "no-store"
     return {"items": [
         {
             **{field: getattr(row, field) for field in (
@@ -471,11 +480,15 @@ def _group_key_value(row: CuratedActivity) -> str:
 @router.get("/curated/filters")
 async def curated_filters(
     response: Response,
-    _user: dict = Depends(current_user),
+    request: Request = None,
+    _user: dict | None = Depends(optional_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     # Only existing DB values become filter options; no predicted places.
-    if _user and isinstance(db, AsyncSession):
+    is_anonymous = _user is None
+    if is_anonymous:
+        enforce_public_rate_limit(request, bucket_name="curated_filters")
+    if (_user is None or bool(_user)) and isinstance(db, AsyncSession):
         from app.api.ui_policies import effective_features
         features = await effective_features(db, _user)
         if not any(x['available'] for x in features if x['key'] in ('explore', 'opportunities')):
@@ -485,7 +498,7 @@ async def curated_filters(
         .order_by(CuratedActivity.city))).all()
     # 濃縮為使用者角度的大類別（例如：需報名、親子適合、地方創生等）
     categories = list(MACRO_CATEGORIES.keys())
-    response.headers["Cache-Control"] = "no-store"
+    response.headers["Cache-Control"] = "public, max-age=60" if is_anonymous else "no-store"
     return {"cities": cities, "categories": categories}
 
 @router.get("/curated/status")

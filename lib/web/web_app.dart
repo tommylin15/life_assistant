@@ -27,11 +27,19 @@ import 'admin_center_page.dart';
 import 'life_capture_page.dart';
 import 'release_notes_page.dart';
 
+bool isPublicDiscoveryLocation(String path) =>
+    path == '/more/explore' ||
+    path == '/more/opportunities' ||
+    path == '/more/food-discounts' ||
+    path == '/more/map' ||
+    path == '/more/updates';
+
 final _router = GoRouter(
   routes: [
     GoRoute(path: '/', redirect: (_, __) => '/today'),
     ShellRoute(
       builder: (context, state, child) => AuthGuard(
+        location: state.uri.path,
         child: AppShell(
           location: state.uri.path,
           onNavigate: (location) => context.go(location),
@@ -126,8 +134,9 @@ class _MapFeatureAccess extends ConsumerWidget {
 }
 
 class AuthGuard extends ConsumerWidget {
-  const AuthGuard({super.key, required this.child});
+  const AuthGuard({super.key, this.location = '', required this.child});
 
+  final String location;
   final Widget child;
 
   @override
@@ -162,7 +171,9 @@ class AuthGuard extends ConsumerWidget {
           ),
         )),
       ),
-      data: (user) => user == null ? const LoginPage() : child,
+      data: (user) => (user == null && !isPublicDiscoveryLocation(location))
+          ? const LoginPage()
+          : child,
     );
   }
 }

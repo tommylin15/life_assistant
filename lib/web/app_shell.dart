@@ -124,6 +124,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
 
   Widget _navigationPanel(BuildContext context, Map<String, bool>? flags,
       List<String> order, {required bool compact, required bool drawer}) {
+    final isGuest = ref.watch(authProvider).asData?.value == null;
     final isOwner = ref.watch(ownerAuthorizedProvider).asData?.value == true;
     ref.watch(releaseNotesReadRevisionProvider);
     final features = ref.watch(effectiveFeaturesProvider).asData?.value;
@@ -160,7 +161,10 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
         utility(Icons.campaign_outlined, '最新消息', '/more/updates', 'nav-updates',
             unread: hasUnreadReleaseNotes(
                 ref.watch(authProvider).asData?.value?['email'], visible)),
-        utility(Icons.tune_outlined, '個人化', '/more/personalize', 'nav-personalize'),
+        if (isGuest)
+          utility(Icons.login, '登入 Google', '/login', 'nav-login')
+        else
+          utility(Icons.tune_outlined, '個人化', '/more/personalize', 'nav-personalize'),
         if (isOwner) ...[
           utility(Icons.admin_panel_settings_outlined, '管理中心', '/more/admin', 'nav-admin'),
           if (LifeUiEnvironment.isCandidate)
@@ -184,6 +188,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
 
   @override
   Widget build(BuildContext context) {
+    final isGuest = ref.watch(authProvider).asData?.value == null;
     final width = MediaQuery.sizeOf(context).width;
     final prefs = ref.watch(uiPreferencesProvider).asData?.value;
     final flags = ref.watch(effectiveFeaturesProvider).asData?.value;
@@ -193,10 +198,16 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
     final order = normalizeNavigationOrder(stored);
     final pinKeys = availablePinKeys(
       ((prefs?['pinned'] as List?)?.cast<String>() ?? lifeDefaultPins), enabled);
-    final bottom = <LifeNavItem>[
-      lifeNavigationItems['today']!,
-      for (final key in pinKeys) lifeNavigationItems[key]!,
-    ];
+    final bottom = isGuest
+        ? <LifeNavItem>[
+            lifeNavigationItems['explore']!,
+            lifeNavigationItems['food_discounts']!,
+            lifeNavigationItems['map']!,
+          ]
+        : <LifeNavItem>[
+            lifeNavigationItems['today']!,
+            for (final key in pinKeys) lifeNavigationItems[key]!,
+          ];
     final desktop = width >= AppBreakpoints.navigationRail;
     final sidebarWidth = _wideSidebar
         ? AppLayout.extendedNavigationRailWidth
@@ -213,7 +224,14 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
       appBar: AppBar(
         toolbarHeight: 48,
         actions: [
-          if (flags?['life_inbox'] == true)
+          if (isGuest)
+            TextButton.icon(
+              key: const ValueKey('guest-appbar-login'),
+              onPressed: () => widget.onNavigate('/login'),
+              icon: const Icon(Icons.login, size: 18),
+              label: const Text('登入'),
+            )
+          else if (flags?['life_inbox'] == true)
             IconButton(
               key: const ValueKey('global-life-capture'),
               tooltip: '快速新增',

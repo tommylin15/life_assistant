@@ -191,9 +191,17 @@ class MapExplorerContractTests(unittest.TestCase):
 
     def test_auth_and_owner_guards(self):
         with TestClient(app) as client:
-            self.assertEqual(client.get("/api/v1/map/config").status_code, 401)
-            self.assertEqual(client.get("/api/v1/map/items").status_code, 401)
+            self.assertEqual(client.get("/api/v1/map/items?saved_only=true").status_code, 401)
             self.assertEqual(client.post("/api/v1/map/geocode:backfill").status_code, 401)
+
+        # Anonymous guest can read public map config (without server geocoding flag).
+        app.dependency_overrides[get_db] = lambda: object()
+        with TestClient(app) as client:
+            guest_cfg = client.get("/api/v1/map/config")
+            self.assertEqual(guest_cfg.status_code, 200)
+            self.assertFalse(guest_cfg.json()["geocoding_configured"])
+            self.assertIn("public", guest_cfg.headers.get("cache-control", ""))
+        app.dependency_overrides.clear()
 
         app.dependency_overrides[current_user] = lambda: {
             "sub": "regular-user",

@@ -14,7 +14,7 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.auth import current_user
+from app.api.auth import current_user, optional_current_user
 from app.db.session import get_db
 from app.errors import current_request_id
 from app.models.curated import FeatureRollout, UserUIPreference, LifeAIPolicy
@@ -52,6 +52,9 @@ AI_PROVIDERS = ["gemini", "gemini_lite", "groq", "openrouter", "openai", "codex"
 # Keep public-facing switches consistent with account-level route permissions.
 # Drive and the retired events entry remain Owner-only even if a legacy DB
 # rollout row incorrectly says enabled/all.
+PUBLIC_FEATURES = frozenset({
+    "opportunities", "explore", "food_discounts", "map",
+})
 GENERAL_ACCOUNT_FEATURES = frozenset({
     "today", "tasks", "calendar", "integrations", "projects", "notes",
     "habits", "shopping", "opportunities", "explore", "food_discounts", "map",
@@ -60,7 +63,13 @@ GENERAL_ACCOUNT_FEATURES = frozenset({
 OWNER_ONLY_FEATURES = frozenset(FEATURES) - GENERAL_ACCOUNT_FEATURES
 
 
-def _permitted_for_account(key: str, user: dict, status: str, audience: str) -> bool:
+def _permitted_for_account(key: str, user: dict | None, status: str, audience: str) -> bool:
+    if user is None:
+        return (
+            key in PUBLIC_FEATURES
+            and status == "enabled"
+            and audience == "all"
+        )
     return (
         status not in ("hidden", "maintenance")
         and (audience == "all" or is_owner(user))
@@ -75,7 +84,9 @@ def _default_rollout(key: str) -> tuple[str, str]:
 
 
 
-def is_owner(user: dict) -> bool:
+def is_owner(user: dict | None) -> bool:
+    if not user:
+        return False
     approved = os.environ.get("ALLOWED_GOOGLE_EMAIL", "").strip().casefold()
     return bool(approved and str(user.get("email", "")).strip().casefold() == approved)
 
@@ -126,7 +137,7 @@ async def _verified_pre_0015_rollout_absence(
     return True
 
 
-async def effective_features(db: AsyncSession, user: dict) -> list[dict]:
+async def effective_features(db: AsyncSession, user: dict | None) -> list[dict]:
     pre_0015 = False
     try:
         rows = (await db.execute(select(FeatureRollout))).scalars().all()
@@ -168,7 +179,9 @@ async def effective_features(db: AsyncSession, user: dict) -> list[dict]:
 
 
 def feature_gate(key: str):
-    async def check(user: dict = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    user_dep = optional_current_user if key in PUBLIC_FEATURES else current_user
+
+    async def check(user: dict | None = Depends(user_dep), db: AsyncSession = Depends(get_db)):
         if not isinstance(db, AsyncSession):
             return  # Non-production mock session from unit tests.
         try:
@@ -210,7 +223,7 @@ def feature_gate(key: str):
 
 @router.get("/ui/features")
 async def get_features(
-    response: Response, user: dict = Depends(current_user),
+    response: Response, user: dict | None = Depends(optional_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     response.headers["Cache-Control"] = "no-store"

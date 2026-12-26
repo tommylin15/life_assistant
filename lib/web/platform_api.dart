@@ -65,9 +65,8 @@ class PlatformApi {
 
 final platformApiProvider = Provider<PlatformApi>((_) => PlatformApi());
 final effectiveFeaturesProvider = FutureProvider<Map<String, bool>>((ref) async {
-  if (ref.watch(sessionIdentityProvider) == null) {
-    throw StateError('Authentication required');
-  }
+  // Watch session identity so login/logout automatically refreshes public vs personal flags.
+  ref.watch(sessionIdentityProvider);
   final json = await ref.read(platformApiProvider).get('/ui/features');
   return {for (final feature in (json['features'] as List))
     feature['key'] as String: feature['available'] as bool};
@@ -75,7 +74,7 @@ final effectiveFeaturesProvider = FutureProvider<Map<String, bool>>((ref) async 
 
 final uiPreferencesProvider = FutureProvider<Map<String, dynamic>>((ref) async {
   if (ref.watch(sessionIdentityProvider) == null) {
-    throw StateError('Authentication required');
+    return const <String, dynamic>{};
   }
   return ref.read(platformApiProvider).get('/me/ui-preferences');
 });

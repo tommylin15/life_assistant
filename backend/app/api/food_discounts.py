@@ -5,13 +5,14 @@ import re
 from typing import Literal
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.auth import current_user
+from app.api.auth import optional_current_user
+from app.services.public_rate_limit import enforce_public_rate_limit
 from app.api.curated import normalize_url, require_curator
 from app.api.ui_policies import feature_gate
 from app.db.session import get_db
@@ -169,6 +170,7 @@ def _serialize_discount(row: FoodDiscount) -> dict:
 @router.get("")
 async def list_food_discounts(
     response: Response,
+    request: Request = None,
     limit: int = Query(20, ge=1, le=50),
     offset: int = Query(0, ge=0, le=10000),
     keyword: str | None = Query(None, max_length=120),
@@ -177,10 +179,13 @@ async def list_food_discounts(
     category: str | None = Query(None, max_length=100),
     offer_type: Literal["bogo", "second_cup", "percent"] | None = None,
     include_expired: bool = False,
-    _user: dict = Depends(current_user),
+    _user: dict | None = Depends(optional_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    if _user and isinstance(db, AsyncSession):
+    is_anonymous = _user is None
+    if is_anonymous:
+        enforce_public_rate_limit(request, bucket_name="food_discounts")
+    if (_user is None or bool(_user)) and isinstance(db, AsyncSession):
         await feature_gate("food_discounts")(user=_user, db=db)
     if not isinstance(keyword, (str, type(None))):
         keyword = None
@@ -275,7 +280,7 @@ async def list_food_discounts(
         )
     ).scalars().all()
     page = rows[:limit]
-    response.headers["Cache-Control"] = "no-store"
+    response.headers["Cache-Control"] = "public, max-age=60" if is_anonymous else "no-store"
     return {
         "items": [_serialize_discount(row) for row in page],
         "total": total,
@@ -289,10 +294,14 @@ async def list_food_discounts(
 @router.get("/filters")
 async def food_discount_filters(
     response: Response,
-    _user: dict = Depends(current_user),
+    request: Request = None,
+    _user: dict | None = Depends(optional_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    if _user and isinstance(db, AsyncSession):
+    is_anonymous = _user is None
+    if is_anonymous:
+        enforce_public_rate_limit(request, bucket_name="food_discount_filters")
+    if (_user is None or bool(_user)) and isinstance(db, AsyncSession):
         await feature_gate("food_discounts")(user=_user, db=db)
     today = datetime.now(TAIPEI).date()
     districts = (
@@ -303,7 +312,7 @@ async def food_discount_filters(
             .order_by(FoodDiscount.district)
         )
     ).all()
-    response.headers["Cache-Control"] = "no-store"
+    response.headers["Cache-Control"] = "public, max-age=60" if is_anonymous else "no-store"
     return {
         "cities": ["台北市", "新北市", "雙北通用"],
         "districts": districts,

@@ -70,7 +70,7 @@ class CuratedContractTests(unittest.TestCase):
 
     def test_user_browse_requires_session_and_admin_requires_owner(self):
         with TestClient(app) as client:
-            self.assertEqual(client.get("/api/v1/free-events/curated").status_code, 401)
+            self.assertEqual(client.get("/api/v1/free-events/curated?saved_only=true").status_code, 401)
             self.assertEqual(client.get("/api/v1/me/ui-preferences").status_code, 401)
         app.dependency_overrides[current_user] = lambda: {"sub": "other", "email": "other@example.org"}
         with patch.dict(os.environ, {"ALLOWED_GOOGLE_EMAIL": "owner@example.org"}):

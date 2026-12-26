@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 // ignore: avoid_web_libraries_in_flutter
 import 'dart:html' as html;
+
+import 'browser_navigation.dart';
 
 const _configuredAuthBase =
     String.fromEnvironment('AUTH_BASE_URL', defaultValue: '');
@@ -131,6 +134,37 @@ class LoginPage extends StatelessWidget {
                           ),
                         ),
                         onPressed: () => html.window.location.href = _loginUrl,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('guest-browse-button'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _textPrimary,
+                          side: const BorderSide(color: _sage),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                        ),
+                        icon: const Icon(Icons.explore_outlined),
+                        label: const Text(
+                          '免登入瀏覽活動・美食・地圖',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        onPressed: () {
+                          final router = GoRouter.maybeOf(context);
+                          if (router != null) {
+                            router.go('/more/explore');
+                          } else {
+                            navigateBrowser('/more/explore');
+                          }
+                        },
                       ),
                     ),
                     const SizedBox(height: 16),

@@ -137,6 +137,8 @@ def _enforce_general_user_route(request: Request, user: dict) -> None:
         # Keep :batch and all unspecified paths outside this exact allowlist.
         "/api/v1/food-discounts",
         "/api/v1/food-discounts/filters",
+        "/api/v1/map/config",
+        "/api/v1/map/items",
         "/api/v1/activity",
     }
     safe_prefixes = (
@@ -329,6 +331,31 @@ async def current_user(
     _enforce_account_access(user, staging=fixed_stage)
     _enforce_general_user_route(request, user)
     return user
+
+
+async def optional_current_user(
+    request: Request, db: AsyncSession = Depends(get_db),
+) -> dict | None:
+    """Return authenticated user if a valid session cookie exists, else None.
+
+    Used strictly on public read-only discovery endpoints. Expired/missing
+    cookies fall back to anonymous guest (None), while explicit 403 origin
+    violations still fail closed.
+    """
+    override = request.app.dependency_overrides.get(current_user)
+    if override is not None:
+        import inspect
+        res = override()
+        return await res if inspect.isawaitable(res) else res
+    session = request.cookies.get(SESSION_COOKIE, "")
+    if not session:
+        return None
+    try:
+        return await current_user(request, db)
+    except HTTPException as exc:
+        if exc.status_code == 401:
+            return None
+        raise
 
 
 @router.get("/login")

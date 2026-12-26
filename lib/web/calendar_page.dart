@@ -448,12 +448,13 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
 
   Future<void> _openSyncDialog() async {
     final api = ref.read(calendarApiProvider);
+    final authUrl = api.authorizationUrl();
     if (api is! LifeCalendarSyncApi) return;
     await showDialog<void>(
       context: context,
       builder: (_) => _CalendarSyncDialog(
         syncApi: api,
-        googleAuthUrl: api.authorizationUrl(),
+        googleAuthUrl: authUrl,
         onChanged: _reload,
       ),
     );

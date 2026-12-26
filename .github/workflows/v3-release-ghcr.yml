@@ -33,6 +33,11 @@ on:
         required: true
         default: false
         type: boolean
+      skip_rollback_drill:
+        description: "Skip switching traffic back to previous revision during promotion (e.g. after rotating/disabling old secret version)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -683,8 +688,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$PREVIOUS_REVISIONS"
           SERVICE_URL="$(jq -r '.status.url' "$RUNNER_TEMP/v3-pre-service.json")"
+          if [[ "${{ inputs.skip_rollback_drill }}" == "true" ]]; then
+            curl -fsS --retry 5 "$SERVICE_URL/ready" >/dev/null
+            echo "rollback_drill=SKIPPED_BY_OPERATOR candidate=$CANDIDATE_REVISION" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          test -n "$PREVIOUS_REVISIONS"
           gcloud run services update-traffic "$CLOUD_RUN_SERVICE" \
             --project "$GCP_PROJECT_ID" --region "$GCP_REGION" \
             --to-revisions="$PREVIOUS_REVISIONS" --quiet

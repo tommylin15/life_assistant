@@ -42,7 +42,17 @@ const lifeReleaseNotes = <LifeReleaseNote>[
     title: '免登入直進活動探索並修復訪客載入',
     changes: <String>[
       '未登入訪問首頁直接進入活動探索（已登入則維持預設進入個人首頁），不再顯示登入歡迎頁。',
-      '修復未登入狀態下載入活動、美食優惠與探索地圖資料的驗證門檻。',
+      '修復未登入狀態下載入活動與探索地圖資料的驗證門檻。',
+    ],
+  ),
+  LifeReleaseNote(
+    id: 'web-0.10.1-food-discounts-guest-browse',
+    version: '0.10.1',
+    publishedOn: '2026-12-26',
+    featureKey: 'food_discounts',
+    title: '美食優惠支援免登入直接瀏覽',
+    changes: <String>[
+      '修復未登入狀態下載入雙北美食優惠與篩選清單的驗證門檻，訪客可直接瀏覽全部公開優惠。',
     ],
   ),
   LifeReleaseNote(

@@ -36,6 +36,16 @@ class LifeReleaseNote {
 /// Never claim unrelated / unverified candidate fixes are production releases.
 const lifeReleaseNotes = <LifeReleaseNote>[
   LifeReleaseNote(
+    id: 'web-0.10.0-public-guest-discovery',
+    version: '0.10.0',
+    publishedOn: '2026-12-26',
+    title: '支援免登入瀏覽活動、美食優惠與探索地圖',
+    changes: <String>[
+      '新增「免登入瀏覽活動・美食・地圖」訪客模式，不需登入即可直接探索公開活動、雙北美食優惠與地圖標記。',
+      '個人任務、筆記、收藏與行事曆等功能維持需登入保護，並與公開探索服務分層隔離。',
+    ],
+  ),
+  LifeReleaseNote(
     id: 'web-0.9.0-dedicated-map-and-explore-ux',
     version: '0.9.0',
     publishedOn: '2026-12-07',

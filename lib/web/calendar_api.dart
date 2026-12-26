@@ -15,7 +15,7 @@ abstract class CalendarApi {
 
 /// Optional zero-OAuth Google/Apple ICS sync interface implemented by the
 /// production Life Calendar client.
-abstract class LifeCalendarSyncApi {
+abstract class LifeCalendarSyncApi implements CalendarApi {
   Future<Map<String, dynamic>> syncSettings();
   Future<Map<String, dynamic>> rotateFeed();
   Future<Map<String, dynamic>> revokeFeed();

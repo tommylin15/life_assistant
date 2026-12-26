@@ -423,7 +423,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
               if (event.source != 'google')
                 TextButton.icon(
                   onPressed: () => openExternalBrowser(event.googleTemplateUrl()),
-                  icon: const Icon(Icons.event_repeat_outlined),
+                  icon: const Icon(Icons.open_in_new),
                   label: const Text('加到 Google 行事曆'),
                 ),
             ]),

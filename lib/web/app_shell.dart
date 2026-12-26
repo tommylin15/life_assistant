@@ -124,7 +124,8 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
 
   Widget _navigationPanel(BuildContext context, Map<String, bool>? flags,
       List<String> order, {required bool compact, required bool drawer}) {
-    final isGuest = ref.watch(authProvider).asData?.value == null;
+    final authState = ref.watch(authProvider);
+    final isGuest = authState.hasValue && authState.value == null;
     final isOwner = ref.watch(ownerAuthorizedProvider).asData?.value == true;
     ref.watch(releaseNotesReadRevisionProvider);
     final features = ref.watch(effectiveFeaturesProvider).asData?.value;
@@ -188,7 +189,8 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
 
   @override
   Widget build(BuildContext context) {
-    final isGuest = ref.watch(authProvider).asData?.value == null;
+    final authState = ref.watch(authProvider);
+    final isGuest = authState.hasValue && authState.value == null;
     final width = MediaQuery.sizeOf(context).width;
     final prefs = ref.watch(uiPreferencesProvider).asData?.value;
     final flags = ref.watch(effectiveFeaturesProvider).asData?.value;

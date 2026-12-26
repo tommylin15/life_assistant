@@ -65,7 +65,7 @@ _PRECISION_RANK = {
 
 
 async def _permitted_map_layers(db: AsyncSession, user: dict | None) -> list[str]:
-    if not isinstance(db, AsyncSession):
+    if (user is not None and not user) or not isinstance(db, AsyncSession):
         return list(VALID_LAYERS)
     features = await effective_features(db, user)
     available = {item["key"]: bool(item.get("available")) for item in features}

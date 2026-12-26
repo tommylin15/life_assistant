@@ -299,6 +299,87 @@ class ApiClient implements AcceptanceApi, ConfirmedCalendarDeleteApi {
     if (res.statusCode != 204) _check(res.statusCode, res.body);
   }
 
+  Future<Map<String, dynamic>> getLifeCalendarEvents({
+    required DateTime timeMin,
+    required DateTime timeMax,
+    bool includeGoogle = true,
+  }) async {
+    final uri = _apiUri('/life-calendar/events').replace(
+      queryParameters: {
+        'time_min': timeMin.toUtc().toIso8601String(),
+        'time_max': timeMax.toUtc().toIso8601String(),
+        'include_google': includeGoogle ? 'true' : 'false',
+      },
+    );
+    final res = await _client.get(uri);
+    _check(res.statusCode, res.body);
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> createLifeCalendarEvent(
+    Map<String, dynamic> body,
+  ) async {
+    final res = await _client.post(
+      _apiUri('/life-calendar/events'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode(body),
+    );
+    _check(res.statusCode, res.body);
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> updateLifeCalendarEvent(
+    String eventId,
+    Map<String, dynamic> body,
+  ) async {
+    final encoded = Uri.encodeComponent(eventId);
+    final res = await _client.patch(
+      _apiUri('/life-calendar/events/$encoded'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode(body),
+    );
+    _check(res.statusCode, res.body);
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  Future<void> deleteLifeCalendarEvent(String eventId) async {
+    final encoded = Uri.encodeComponent(eventId);
+    final res = await _client.delete(
+      _apiUri('/life-calendar/events/$encoded'),
+    );
+    if (res.statusCode != 204) _check(res.statusCode, res.body);
+  }
+
+  Future<Map<String, dynamic>> getLifeCalendarSync() async {
+    final res = await _client.get(_apiUri('/life-calendar/sync'));
+    _check(res.statusCode, res.body);
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> rotateLifeCalendarFeed() async {
+    final res = await _client.post(_apiUri('/life-calendar/sync/feed:rotate'));
+    _check(res.statusCode, res.body);
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> revokeLifeCalendarFeed() async {
+    final res = await _client.delete(_apiUri('/life-calendar/sync/feed'));
+    _check(res.statusCode, res.body);
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> updateLifeCalendarExternalIcal(
+    String? url,
+  ) async {
+    final res = await _client.put(
+      _apiUri('/life-calendar/sync/ical'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'external_ical_url': url}),
+    );
+    _check(res.statusCode, res.body);
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
   @override
   Future<List<Map<String, dynamic>>> getActivity({int limit = 100}) async {
     final uri = _apiUri('/activity').replace(

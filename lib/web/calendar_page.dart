@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'life_ui_environment.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -24,7 +25,10 @@ class _CalendarEvent {
         location = (data['location'] as String?) ?? '',
         start = _readDate(data['start']),
         end = _readDate(data['end']),
-        allDay = (data['start'] as Map?)?['dateTime'] == null;
+        allDay = (data['start'] as Map?)?['dateTime'] == null,
+        source = (data['source'] as String?) ?? 'life',
+        recurrence = (data['recurrence'] as String?) ?? 'none',
+        readonly = data['readonly'] == true;
 
   final String id;
   final String title;
@@ -33,6 +37,41 @@ class _CalendarEvent {
   final DateTime start;
   final DateTime end;
   final bool allDay;
+  final String source;
+  final String recurrence;
+  final bool readonly;
+
+  String get sourceLabel => switch (source) {
+        'google' => 'Google 行事曆',
+        'ical' => '外部 iCal 訂閱（唯讀）',
+        _ => 'Life 行事曆',
+      };
+
+  String get recurrenceLabel => switch (recurrence) {
+        'daily' => '每天重複',
+        'weekly' => '每週重複',
+        'monthly' => '每月重複',
+        'yearly' => '每年重複',
+        _ => '',
+      };
+
+  String googleTemplateUrl() {
+    String fmtDate(DateTime d) => DateFormat('yyyyMMdd').format(d);
+    String fmtUtc(DateTime d) =>
+        '${DateFormat("yyyyMMdd'T'HHmmss").format(d.toUtc())}Z';
+    final dates = allDay
+        ? '${fmtDate(start)}/${fmtDate(end)}'
+        : '${fmtUtc(start)}/${fmtUtc(end)}';
+    final params = <String, String>{
+      'action': 'TEMPLATE',
+      'text': title,
+      'dates': dates,
+      if (description.isNotEmpty) 'details': description,
+      if (location.isNotEmpty) 'location': location,
+    };
+    return Uri.https('calendar.google.com', '/calendar/render', params)
+        .toString();
+  }
 
   // Visual hints are derived from existing event text, never from guessed
   // holiday/weather metadata. Unknown types get the neutral calendar icon.
@@ -185,8 +224,8 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       // not the Calendar page's context (which can be nested under an app shell).
       builder: (dialogContext) => AlertDialog(
         title: const Text('確認刪除行程'),
-        content: Text('確定要從 Google Calendar 刪除「' + event.title +
-            '」嗎？這個操作無法在生活助理中復原。'),
+        content: Text('確定要刪除「' + event.title +
+            '」嗎？這個操作無法復原。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -361,6 +400,18 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min, children: [
               Text(event.period(dialogContext)),
+              const SizedBox(height: 6),
+              Wrap(spacing: 8, runSpacing: 4, children: [
+                Chip(
+                  label: Text(event.sourceLabel, style: const TextStyle(fontSize: 12)),
+                  visualDensity: VisualDensity.compact,
+                ),
+                if (event.recurrenceLabel.isNotEmpty)
+                  Chip(
+                    label: Text(event.recurrenceLabel, style: const TextStyle(fontSize: 12)),
+                    visualDensity: VisualDensity.compact,
+                  ),
+              ]),
               if (event.location.isNotEmpty) ...[
                 const SizedBox(height: 8), Text('地點：' + event.location)],
               if (event.description.isNotEmpty) ...[
@@ -369,20 +420,41 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                 onPressed: () => openExternalBrowser(url.toString()),
                 icon: const Icon(Icons.open_in_new),
                 label: const Text('前往網址')),
+              if (event.source != 'google')
+                TextButton.icon(
+                  onPressed: () => openExternalBrowser(event.googleTemplateUrl()),
+                  icon: const Icon(Icons.event_repeat_outlined),
+                  label: const Text('加到 Google 行事曆'),
+                ),
             ]),
         )),
         actions: [
           TextButton(onPressed: () => Navigator.of(dialogContext).pop(),
             child: const Text('關閉')),
-          TextButton.icon(onPressed: _busy ? null : () {
-            Navigator.of(dialogContext).pop();
-            _edit(event);
-          }, icon: const Icon(Icons.edit_outlined), label: const Text('編輯')),
-          TextButton.icon(onPressed: _busy ? null : () {
-            Navigator.of(dialogContext).pop();
-            _delete(event);
-          }, icon: const Icon(Icons.delete_outline), label: const Text('刪除')),
+          if (!event.readonly) ...[
+            TextButton.icon(onPressed: _busy ? null : () {
+              Navigator.of(dialogContext).pop();
+              _edit(event);
+            }, icon: const Icon(Icons.edit_outlined), label: const Text('編輯')),
+            TextButton.icon(onPressed: _busy ? null : () {
+              Navigator.of(dialogContext).pop();
+              _delete(event);
+            }, icon: const Icon(Icons.delete_outline), label: const Text('刪除')),
+          ],
         ],
+      ),
+    );
+  }
+
+  Future<void> _openSyncDialog() async {
+    final api = ref.read(calendarApiProvider);
+    if (api is! LifeCalendarSyncApi) return;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _CalendarSyncDialog(
+        syncApi: api,
+        googleAuthUrl: api.authorizationUrl(),
+        onChanged: _reload,
       ),
     );
   }
@@ -420,9 +492,15 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                   _selectedDay = _dateOnly(DateTime.now());
                   _month = _monthOnly(_selectedDay);
                 }), icon: const Icon(Icons.today_outlined)),
-                IconButton(tooltip: '重新讀取目前月份的 Google 行程',
+                IconButton(tooltip: '重新讀取目前月份行程',
                   onPressed: _busy ? null : _reload,
-                  icon: const Icon(Icons.sync_outlined)),
+                  icon: const Icon(Icons.refresh)),
+                if (ref.read(calendarApiProvider) is LifeCalendarSyncApi)
+                  IconButton(
+                    tooltip: '同步 Google 行事曆',
+                    onPressed: _busy ? null : _openSyncDialog,
+                    icon: const Icon(Icons.sync_alt),
+                  ),
               ]),
               _monthGrid(value),
               const SizedBox(height: AppSpacing.md),
@@ -480,6 +558,7 @@ class _CalendarEditorState extends State<_CalendarEditor> {
   late DateTime _start;
   late DateTime _end;
   late bool _allDay;
+  late String _recurrence;
   String? _validation;
 
   @override
@@ -492,6 +571,7 @@ class _CalendarEditorState extends State<_CalendarEditor> {
         DateTime(widget.selectedDay.year, widget.selectedDay.month,
             widget.selectedDay.day, 9);
     _allDay = widget.event?.allDay ?? false;
+    _recurrence = widget.event?.recurrence ?? 'none';
     final existingEnd = widget.event?.end;
     // Google end.date excludes the last displayed day.
     _end = _allDay && existingEnd != null
@@ -565,6 +645,7 @@ class _CalendarEditorState extends State<_CalendarEditor> {
         'location': _location.text.trim(),
         'start_date': DateFormat('yyyy-MM-dd').format(firstDay),
         'end_date': DateFormat('yyyy-MM-dd').format(exclusiveEnd),
+        if (_recurrence != 'none') 'recurrence': _recurrence,
       });
       return;
     }
@@ -578,6 +659,7 @@ class _CalendarEditorState extends State<_CalendarEditor> {
       'location': _location.text.trim(),
       'start': _start.toUtc().toIso8601String(),
       'end': _end.toUtc().toIso8601String(),
+      if (_recurrence != 'none') 'recurrence': _recurrence,
     });
   }
 
@@ -645,6 +727,23 @@ class _CalendarEditorState extends State<_CalendarEditor> {
                       ],
                     ),
                   ],
+                  if (widget.event == null || widget.event?.source == 'life') ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    DropdownButtonFormField<String>(
+                      initialValue: _recurrence,
+                      decoration: const InputDecoration(labelText: '重複週期'),
+                      items: const [
+                        DropdownMenuItem(value: 'none', child: Text('不重複')),
+                        DropdownMenuItem(value: 'daily', child: Text('每天')),
+                        DropdownMenuItem(value: 'weekly', child: Text('每週')),
+                        DropdownMenuItem(value: 'monthly', child: Text('每月')),
+                        DropdownMenuItem(value: 'yearly', child: Text('每年')),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) setState(() => _recurrence = value);
+                      },
+                    ),
+                  ],
                   if (_validation != null)
                     Text(_validation!,
                         style: TextStyle(color: Theme.of(context).colorScheme.error)),
@@ -664,4 +763,246 @@ class _CalendarEditorState extends State<_CalendarEditor> {
           ),
         ],
       );
+}
+
+class _CalendarSyncDialog extends StatefulWidget {
+  const _CalendarSyncDialog({
+    required this.syncApi,
+    required this.googleAuthUrl,
+    required this.onChanged,
+  });
+
+  final LifeCalendarSyncApi syncApi;
+  final String googleAuthUrl;
+  final VoidCallback onChanged;
+
+  @override
+  State<_CalendarSyncDialog> createState() => _CalendarSyncDialogState();
+}
+
+class _CalendarSyncDialogState extends State<_CalendarSyncDialog> {
+  final _icalController = TextEditingController();
+  bool _loading = true;
+  bool _busy = false;
+  bool _googleConnected = false;
+  String? _feedUrl;
+  String? _statusMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _icalController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final data = await widget.syncApi.syncSettings();
+      if (!mounted) return;
+      setState(() {
+        _feedUrl = data['feed_url'] as String?;
+        _icalController.text = (data['external_ical_url'] as String?) ?? '';
+        _googleConnected = data['google_connected'] == true;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _statusMessage = lifeUserError('讀取同步設定失敗', error);
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _rotateFeed() async {
+    setState(() {
+      _busy = true;
+      _statusMessage = null;
+    });
+    try {
+      final data = await widget.syncApi.rotateFeed();
+      if (!mounted) return;
+      setState(() {
+        _feedUrl = data['feed_url'] as String?;
+        _statusMessage = '已產生專屬訂閱網址，可貼到 Google / Apple 行事曆訂閱。';
+      });
+    } catch (error) {
+      if (mounted) setState(() => _statusMessage = lifeUserError('產生失敗', error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _revokeFeed() async {
+    setState(() {
+      _busy = true;
+      _statusMessage = null;
+    });
+    try {
+      await widget.syncApi.revokeFeed();
+      if (!mounted) return;
+      setState(() {
+        _feedUrl = null;
+        _statusMessage = '已停用訂閱網址。';
+      });
+    } catch (error) {
+      if (mounted) setState(() => _statusMessage = lifeUserError('停用失敗', error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _saveExternalIcal() async {
+    setState(() {
+      _busy = true;
+      _statusMessage = null;
+    });
+    try {
+      final raw = _icalController.text.trim();
+      await widget.syncApi.updateExternalIcal(raw.isEmpty ? null : raw);
+      widget.onChanged();
+      if (!mounted) return;
+      setState(() {
+        _statusMessage = raw.isEmpty ? '已清除外部 iCal 匯入網址。' : '已儲存外部 iCal 網址並重新載入月曆。';
+      });
+    } catch (error) {
+      if (mounted) setState(() => _statusMessage = lifeUserError('儲存失敗', error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('同步 Google 行事曆'),
+      content: SizedBox(
+        width: 500,
+        child: _loading
+            ? const Padding(
+                padding: EdgeInsets.symmetric(vertical: 24),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            : SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '1. 訂閱 Life 行事曆到 Google / Apple（免授權、零紅字）',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      '產生專屬 .ics 網址後，在 Google 行事曆網頁版「其他日曆 ＋ → 透過網址」貼上即可自動同步。',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                    const SizedBox(height: 8),
+                    if (_feedUrl != null) ...[
+                      SelectableText(
+                        _feedUrl!,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      const SizedBox(height: 6),
+                    ],
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        if (_feedUrl != null)
+                          FilledButton.tonalIcon(
+                            onPressed: _busy
+                                ? null
+                                : () async {
+                                    await Clipboard.setData(ClipboardData(text: _feedUrl!));
+                                    if (mounted) {
+                                      setState(() => _statusMessage = '已複製訂閱網址');
+                                    }
+                                  },
+                            icon: const Icon(Icons.copy, size: 16),
+                            label: const Text('複製網址'),
+                          ),
+                        OutlinedButton.icon(
+                          onPressed: _busy ? null : _rotateFeed,
+                          icon: const Icon(Icons.autorenew, size: 16),
+                          label: Text(_feedUrl == null ? '產生訂閱網址' : '重新產生'),
+                        ),
+                        if (_feedUrl != null)
+                          TextButton(
+                            onPressed: _busy ? null : _revokeFeed,
+                            child: const Text('停用'),
+                          ),
+                      ],
+                    ),
+                    const Divider(height: 24),
+                    Text(
+                      '2. 匯入 Google 行事曆到 Life（免授權、零紅字）',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      '貼上 Google 行事曆設定中的「iCal 格式秘密網址」，即可在 Life 月曆合併顯示（唯讀）。',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _icalController,
+                      decoration: const InputDecoration(
+                        labelText: 'Google iCal HTTPS 網址（選填）',
+                        hintText: 'https://calendar.google.com/calendar/ical/.../basic.ics',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    FilledButton.tonal(
+                      onPressed: _busy ? null : _saveExternalIcal,
+                      child: const Text('儲存匯入設定'),
+                    ),
+                    const Divider(height: 24),
+                    Text(
+                      '3. 進階：Google OAuth 即時雙向同步',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      _googleConnected
+                          ? '已連結 Google Calendar，月曆將自動合併顯示並支援即時雙向操作。'
+                          : '適合需要即時雙向編輯 Google 行程的進階用戶（需額外 Google 授權）。',
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                    const SizedBox(height: 8),
+                    if (!_googleConnected)
+                      OutlinedButton.icon(
+                        onPressed: _busy
+                            ? null
+                            : () => navigateBrowser(widget.googleAuthUrl),
+                        icon: const Icon(Icons.link, size: 16),
+                        label: const Text('連結 Google Calendar（進階）'),
+                      ),
+                    if (_statusMessage != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        _statusMessage!,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('關閉'),
+        ),
+      ],
+    );
+  }
 }

@@ -36,6 +36,27 @@ class LifeReleaseNote {
 /// Never claim unrelated / unverified candidate fixes are production releases.
 const lifeReleaseNotes = <LifeReleaseNote>[
   LifeReleaseNote(
+    id: 'web-0.11.0-independent-life-calendar',
+    version: '0.11.0',
+    publishedOn: '2026-12-26',
+    title: '新增 Life 獨立行事曆與免授權 Google 行事曆同步',
+    changes: <String>[
+      '所有登入用戶不需額外 Google 敏感授權即可直接使用完整月曆，支援新增、編輯、刪除與每天／每週／每月／每年重複行程。',
+      '新增「同步 Google 行事曆」設定：支援專屬 .ics 訂閱網址（Life → Google／Apple）、匯入外部 Google iCal 網址、單筆一鍵加到 Google 行事曆，並保留進階 Google OAuth 雙向同步。',
+    ],
+  ),
+  LifeReleaseNote(
+    id: 'web-0.11.0-calendar-feature-note',
+    version: '0.11.0',
+    publishedOn: '2026-12-26',
+    featureKey: 'calendar',
+    title: '日曆頁升級為 Life 獨立行事曆＋雙軌 Google 同步',
+    changes: <String>[
+      '移除日曆頁強制連結 Google OAuth 門檻；活動探索「日曆日期標記」未連結 Google 時自動寫入 Life 行事曆。',
+      '支援重複週期設定、行程詳情一鍵加到 Google 行事曆，以及右上角專屬 .ics 訂閱／外部 iCal 匯入管理。',
+    ],
+  ),
+  LifeReleaseNote(
     id: 'web-0.10.2-security-and-perf-hardening',
     version: '0.10.2',
     publishedOn: '2026-12-26',

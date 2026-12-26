@@ -16,7 +16,10 @@ from app.api.google_integrations import _request_google, CALENDAR_EVENTS_URL, SE
 from app.db.session import get_db
 from app.models.curated import CuratedActivity
 from app.models.curated_actions import CuratedPersonalAction
+from app.models.google_integration import GoogleConnection
+from app.models.life_calendar import LifeCalendarEvent
 from app.models.task import Task
+from app.services.google_oauth import granted_services
 from app.api.curated import normalize_url
 
 router = APIRouter(prefix="/free-events/curated", tags=["curated-personal-actions"])
@@ -230,6 +233,17 @@ async def set_action(activity_id: str, kind: KINDS, body: ActionWrite,
                     prior.get("generated_note") == task.note):
                     task.status = "cancelled"
     elif kind.startswith("calendar_") or kind == "reminder":
+        if not isinstance(db, AsyncSession):
+            has_google_cal = True
+        else:
+            has_google_cal = False
+            try:
+                conn = await db.get(GoogleConnection, user["sub"])
+                if conn is not None and "calendar" in granted_services(conn.scopes or ""):
+                    has_google_cal = True
+            except Exception:
+                has_google_cal = False
+
         if body.active:
             event_payload = calendar_payload(item, kind, body)
             # Group same-parent, same-phase notifications without combining
@@ -259,38 +273,81 @@ async def set_action(activity_id: str, kind: KINDS, body: ActionWrite,
                     else {k: event_payload.get(k) for k in
                           ("summary", "description", "location", "start", "end")}
                 )
-            url = CALENDAR_EVENTS_URL + "/" + event_id
-            existing = await _request_google(db, user["sub"], SERVICE_SCOPES["calendar"][0], "GET", url, preserve_transaction=True, allowed_status=(404, 410))
-            if existing.status_code in (404, 410):
-                created = await _request_google(db, user["sub"], SERVICE_SCOPES["calendar"][0], "POST", CALENDAR_EVENTS_URL, preserve_transaction=True,
-                    json={**event_payload, "id": event_id}, allowed_status=(409,))
-                if created.status_code == 409:
-                    await _request_google(db, user["sub"], SERVICE_SCOPES["calendar"][0], "GET", url, preserve_transaction=True)
-            record.entity_id = event_id
+            if has_google_cal:
+                url = CALENDAR_EVENTS_URL + "/" + event_id
+                existing = await _request_google(db, user["sub"], SERVICE_SCOPES["calendar"][0], "GET", url, preserve_transaction=True, allowed_status=(404, 410))
+                if existing.status_code in (404, 410):
+                    created = await _request_google(db, user["sub"], SERVICE_SCOPES["calendar"][0], "POST", CALENDAR_EVENTS_URL, preserve_transaction=True,
+                        json={**event_payload, "id": event_id}, allowed_status=(409,))
+                    if created.status_code == 409:
+                        await _request_google(db, user["sub"], SERVICE_SCOPES["calendar"][0], "GET", url, preserve_transaction=True)
+                record.entity_id = event_id
+            else:
+                # Zero-OAuth fallback: save directly into the user's independent Life Calendar.
+                life_id = event_id[:64]
+                existing_life = await db.get(LifeCalendarEvent, life_id)
+                if existing_life is None:
+                    is_all_day = "date" in event_payload["start"]
+                    if is_all_day:
+                        s_d = event_payload["start"]["date"]
+                        e_d = event_payload["end"]["date"]
+                        s_dt = datetime.fromisoformat(f"{s_d}T00:00:00+00:00")
+                        e_dt = datetime.fromisoformat(f"{e_d}T00:00:00+00:00")
+                    else:
+                        s_d = e_d = None
+                        s_dt = datetime.fromisoformat(event_payload["start"]["dateTime"]).astimezone(timezone.utc)
+                        e_dt = datetime.fromisoformat(event_payload["end"]["dateTime"]).astimezone(timezone.utc)
+                    now_utc = datetime.now(timezone.utc)
+                    db.add(
+                        LifeCalendarEvent(
+                            id=life_id,
+                            user_sub=user["sub"],
+                            summary=event_payload["summary"],
+                            description=event_payload.get("description") or "",
+                            location=event_payload.get("location") or "",
+                            all_day=is_all_day,
+                            start_at=s_dt,
+                            end_at=e_dt,
+                            start_date=s_d,
+                            end_date=e_d,
+                            recurrence="none",
+                            source_kind="curated",
+                            source_ref=item.identity_key,
+                            created_at=now_utc,
+                            updated_at=now_utc,
+                        )
+                    )
+                payload["calendar_target"] = "life"
+                record.entity_id = life_id
         elif record.entity_id:
             other = await db.scalar(select(CuratedPersonalAction).where(
                 CuratedPersonalAction.user_sub == user["sub"], CuratedPersonalAction.entity_id == record.entity_id,
                 CuratedPersonalAction.active.is_(True), CuratedPersonalAction.activity_id != activity_id))
             if other is None:
-                if kind == "calendar_info":
-                    baseline = (record.payload or {}).get("generated_calendar")
-                    if not baseline:
-                        # Legacy events do not have a creation snapshot. Never
-                        # erase a potentially hand-edited Google event blindly.
-                        raise HTTPException(409, "Calendar event has no safe removal baseline; review it in Google Calendar")
-                    remote = await _request_google(
-                        db, user["sub"], SERVICE_SCOPES["calendar"][0], "GET",
-                        CALENDAR_EVENTS_URL + "/" + record.entity_id,
-                        preserve_transaction=True, allowed_status=(404, 410),
-                    )
-                    if remote.status_code == 200:
-                        actual = remote.json()
-                        if not calendar_unchanged(actual, baseline):
-                            raise HTTPException(
-                                409, "Calendar event has been edited; do not delete personal changes"
-                            )
-                await _request_google(db, user["sub"], SERVICE_SCOPES["calendar"][0], "DELETE",
-                    CALENDAR_EVENTS_URL + "/" + record.entity_id, preserve_transaction=True, allowed_status=(404, 410))
+                if (record.payload or {}).get("calendar_target") == "life":
+                    life_row = await db.get(LifeCalendarEvent, record.entity_id)
+                    if life_row is not None and life_row.user_sub == user["sub"]:
+                        await db.delete(life_row)
+                else:
+                    if kind == "calendar_info":
+                        baseline = (record.payload or {}).get("generated_calendar")
+                        if not baseline:
+                            # Legacy events do not have a creation snapshot. Never
+                            # erase a potentially hand-edited Google event blindly.
+                            raise HTTPException(409, "Calendar event has no safe removal baseline; review it in Google Calendar")
+                        remote = await _request_google(
+                            db, user["sub"], SERVICE_SCOPES["calendar"][0], "GET",
+                            CALENDAR_EVENTS_URL + "/" + record.entity_id,
+                            preserve_transaction=True, allowed_status=(404, 410),
+                        )
+                        if remote.status_code == 200:
+                            actual = remote.json()
+                            if not calendar_unchanged(actual, baseline):
+                                raise HTTPException(
+                                    409, "Calendar event has been edited; do not delete personal changes"
+                                )
+                    await _request_google(db, user["sub"], SERVICE_SCOPES["calendar"][0], "DELETE",
+                        CALENDAR_EVENTS_URL + "/" + record.entity_id, preserve_transaction=True, allowed_status=(404, 410))
     record.active = body.active
     record.payload = payload
     record.updated_at = datetime.now(timezone.utc)

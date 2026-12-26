@@ -63,9 +63,9 @@ String? activityPublicEligibility(Object? value) {
   return segments.isEmpty ? null : segments.join('；');
 }
 
-final curatedActionsProvider = FutureProvider<Map<String, dynamic>>((ref) {
+final curatedActionsProvider = FutureProvider<Map<String, dynamic>>((ref) async {
   if (ref.watch(sessionIdentityProvider) == null) {
-    throw StateError('Authentication required');
+    return const <String, dynamic>{'actions': <String, dynamic>{}};
   }
   return ref.read(platformApiProvider).get('/free-events/curated/actions');
 });
@@ -88,10 +88,10 @@ List<List<Map<String, dynamic>>> groupActivities(List<Map<String, dynamic>> item
 // A successful personal action invalidates cached results in both entry pages.
 final curatedMutationEpochProvider = StateProvider<int>((ref) => 0);
 
-final curatedPageActionsProvider = FutureProvider.family<Map<String, dynamic>, String>((ref, ids) {
+final curatedPageActionsProvider = FutureProvider.family<Map<String, dynamic>, String>((ref, ids) async {
   ref.watch(curatedMutationEpochProvider);
   if (ref.watch(sessionIdentityProvider) == null) {
-    throw StateError('Authentication required');
+    return const <String, dynamic>{'actions': <String, dynamic>{}};
   }
   return ref.read(platformApiProvider).get('/free-events/curated/actions?activity_ids=$ids');
 });

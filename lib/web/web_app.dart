@@ -36,7 +36,7 @@ bool isPublicDiscoveryLocation(String path) =>
 
 final _router = GoRouter(
   routes: [
-    GoRoute(path: '/', redirect: (_, __) => '/today'),
+    GoRoute(path: '/', builder: (_, __) => const _RootEntryRedirect()),
     ShellRoute(
       builder: (context, state, child) => AuthGuard(
         location: state.uri.path,
@@ -171,11 +171,55 @@ class AuthGuard extends ConsumerWidget {
           ),
         )),
       ),
-      data: (user) => (user == null && !isPublicDiscoveryLocation(location))
-          ? const LoginPage()
-          : child,
+      data: (user) {
+        if (user == null) {
+          if (isPublicDiscoveryLocation(location)) return child;
+          if (location == '/today') {
+            return const _RedirectTo('/more/explore');
+          }
+          return const LoginPage();
+        }
+        return child;
+      },
     );
   }
+}
+
+class _RootEntryRedirect extends ConsumerWidget {
+  const _RootEntryRedirect();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final auth = ref.watch(authProvider);
+    return auth.when(
+      loading: () =>
+          const Scaffold(body: Center(child: CircularProgressIndicator())),
+      error: (_, __) => const _RedirectTo('/more/explore'),
+      data: (user) => _RedirectTo(user == null ? '/more/explore' : '/today'),
+    );
+  }
+}
+
+class _RedirectTo extends StatefulWidget {
+  const _RedirectTo(this.target);
+  final String target;
+
+  @override
+  State<_RedirectTo> createState() => _RedirectToState();
+}
+
+class _RedirectToState extends State<_RedirectTo> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) GoRouter.of(context).go(widget.target);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      const Scaffold(body: Center(child: CircularProgressIndicator()));
 }
 
 class WebApp extends ConsumerWidget {

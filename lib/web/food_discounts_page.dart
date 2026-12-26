@@ -12,17 +12,13 @@ import 'visual_system.dart';
 
 final foodDiscountsListProvider =
     FutureProvider.family<Map<String, dynamic>, String>((ref, query) {
-  if (ref.watch(sessionIdentityProvider) == null) {
-    throw StateError('Authentication required');
-  }
+  ref.watch(sessionIdentityProvider);
   return ref.read(platformApiProvider).get('/food-discounts?$query');
 });
 
 final foodDiscountsFiltersProvider =
     FutureProvider<Map<String, dynamic>>((ref) {
-  if (ref.watch(sessionIdentityProvider) == null) {
-    throw StateError('Authentication required');
-  }
+  ref.watch(sessionIdentityProvider);
   return ref.read(platformApiProvider).get('/food-discounts/filters');
 });
 

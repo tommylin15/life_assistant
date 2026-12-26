@@ -10,16 +10,12 @@ import 'visual_system.dart';
 
 final curatedListProvider = FutureProvider.family<Map<String, dynamic>, String>((ref, query) {
   ref.watch(curatedMutationEpochProvider);
-  if (ref.watch(sessionIdentityProvider) == null) {
-    throw StateError('Authentication required');
-  }
+  ref.watch(sessionIdentityProvider);
   return ref.read(platformApiProvider).get('/free-events/curated?$query');
 });
 
 final curatedOptionsProvider = FutureProvider<Map<String, dynamic>>((ref) {
-  if (ref.watch(sessionIdentityProvider) == null) {
-    throw StateError('Authentication required');
-  }
+  ref.watch(sessionIdentityProvider);
   return ref.read(platformApiProvider).get('/free-events/curated/filters');
 });
 

@@ -103,18 +103,14 @@ const _taiwanCities = <String>[
 ];
 
 final mapConfigProvider = FutureProvider<Map<String, dynamic>>((ref) {
-  if (ref.watch(sessionIdentityProvider) == null) {
-    throw StateError('Authentication required');
-  }
+  ref.watch(sessionIdentityProvider);
   return ref.read(platformApiProvider).get('/map/config');
 });
 
 final mapItemsProvider =
     FutureProvider.family<Map<String, dynamic>, String>((ref, query) {
   ref.watch(curatedMutationEpochProvider);
-  if (ref.watch(sessionIdentityProvider) == null) {
-    throw StateError('Authentication required');
-  }
+  ref.watch(sessionIdentityProvider);
   return ref.read(platformApiProvider).get('/map/items?$query');
 });
 

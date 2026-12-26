@@ -9,6 +9,7 @@
 - **全面優先走台灣代理（`TW_PROXY`）**：活動與美食爬蟲統一設定 `TW_PROXY_FORCE_ALL=1`，遇非白名單回傳 `400 target_not_allowed` 時安全退回直連，並維護 `services/tw_activity_proxy` 來源白名單。
 - **VM `rclone` 獨立憑證與原生 Google Sheet 寫回守則**：VM 端 `rclone-gdrive.service` 改用原專案獨立 Desktop OAuth Client；所有自動化腳本嚴禁直接透過 FUSE 掛載點讀寫原生 Google Sheet，一律改用 `rclone copy --drive-export-formats xlsx` 與 `rclone copyto --drive-import-formats xlsx` 並做寫後讀回驗證。
 - **Forward-Only 發布選項**：當舊版 Secret（如 v11）已停用時，V3 Release 支援 `skip_rollback_drill=true` 執行向前發布，避免因回滾演練引用已停用 Secret 而誤報失敗。
+- **Life 獨立行事曆＋雙軌 Google 同步（免紅字優先）**：所有登入用戶預設使用 Life 內建獨立行事曆（`life_calendar_events`，依 `user_sub` 隔離，支援全天／時段與基本重複週期），並提供零 OAuth 紅字同步（專屬可撤銷 `.ics` 訂閱網址、外部 Google iCal 匯入、單筆一鍵加到 Google 行事曆）；既有 Google Calendar OAuth 保留為進階雙向同步選項，確保一般用戶登入僅請求 `openid email profile`、零未驗證紅字。
 - **資安與效能基線**：FastAPI 採明確 CORS 來源白名單、全域安全標頭、有界記憶體限流器、匿名 `handoff_details` 公開欄位過濾、GZip 壓縮與 60 秒篩選器 TTL 快取；Firebase Hosting 套用全域安全標頭與靜態資源長效 `immutable` 快取。
 
 ## 平台與邊界

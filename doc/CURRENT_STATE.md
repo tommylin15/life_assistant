@@ -1,4 +1,9 @@
-## 2026-12-26｜獨立公開 OAuth、三層權限分流、資安強化與效能最佳化（最新正式基線）
+## 2026-12-26｜獨立公開 OAuth、三層權限分流、資安強化、效能最佳化與 Life 獨立行事曆（最新正式基線）
+
+- **Life 獨立行事曆＋雙軌 Google 行事曆同步（`0.11.0+18`, SHA `bcb8096`）：PASS（CI／正式遷移／上版／Live 讀回與真人驗收皆完成）**
+  - 新增非破壞性 Alembic `20261226_0030`（`life_calendar_events`、`life_calendar_sync_settings`，嚴格依 `user_sub` 隔離），一般登入用戶無需 Google 敏感權限即可直接使用完整月曆 CRUD、基本重複週期（每日／每週／每月／每年），且活動探索「日曆日期標記」未連結 Google 時自動寫入 Life 行事曆。
+  - 提供雙軌 Google 同步：免 OAuth 零紅字同步（單筆一鍵「加到 Google 行事曆」、專屬可撤銷 `.ics` 訂閱源 `/api/v1/life-calendar/feed/{token}.ics`、外部 Google iCal 唯讀匯入具 SSRF 防護），同時保留進階 Google OAuth 即時雙向同步。
+  - 發布與驗收證據：CI `#51918235851`（5/5 PASS，原生 Node 24 零警告）、V3 Release `#51918509790`（PostgreSQL `20261226_0030` 遷移＋100% 切流 PASS）、Deploy Firebase Hosting `#51919208192`（PASS）；Live `release.txt` 讀回 `bcb8096aa9631414c2debeef5ae502bec713ca97`，使用者已於 2026-12-26 明確回報 Live 真人驗收完畢。
 
 - **獨立公開 OAuth 專案上線（保留原網址，Janus 維持 Testing）：PASS**
   - 新建獨立 GCP OAuth 專案 `life-assistant-oauth-2026`（OAuth Consent Screen 切為 `In Production`，僅使用基本 `openid`/`email`/`profile` scope），保留原正式網址 `https://gen-lang-client-0593591102.web.app` 與固定 Staging `https://life-assistant-v3-stage-tl15.web.app`；原專案 `gen-lang-client-0593591102` 維持 `Testing`，Janus 不受影響。

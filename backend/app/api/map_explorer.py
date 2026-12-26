@@ -16,6 +16,7 @@ from app.api.curated import (
     TAIPEI,
     _activity_filters,
     _group_key_value,
+    sanitize_handoff_details,
 )
 from app.api.food_discounts import FOOD_MACRO_CATEGORIES, _active_discount_predicate
 from app.api.ui_policies import effective_features, owner_only
@@ -77,7 +78,7 @@ async def _permitted_map_layers(db: AsyncSession, user: dict | None) -> list[str
     return layers
 
 
-def _serialize_curated_row(row: CuratedActivity, *, saved: bool) -> dict:
+def _serialize_curated_row(row: CuratedActivity, *, saved: bool, is_anonymous: bool = False) -> dict:
     details = row.handoff_details or {}
     return {
         **{
@@ -104,9 +105,9 @@ def _serialize_curated_row(row: CuratedActivity, *, saved: bool) -> dict:
                 "updated_at",
                 "handoff_event_key",
                 "parent_event_key",
-                "handoff_details",
             )
         },
+        "handoff_details": sanitize_handoff_details(details, is_anonymous=is_anonymous),
         "tags": details.get("tags", []),
         "verification_status": details.get("verification_status", "unknown"),
         "saved": saved,
@@ -345,7 +346,7 @@ async def list_map_items(
                 gkey in saved_parent_groups
                 or any(r.identity_key in saved_activity_ids for r in items)
             )
-            serialized_group = [_serialize_curated_row(r, saved=is_saved) for r in items]
+            serialized_group = [_serialize_curated_row(r, saved=is_saved, is_anonymous=is_anonymous) for r in items]
 
             candidates.append(
                 {

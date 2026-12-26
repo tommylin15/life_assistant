@@ -1,6 +1,15 @@
-# life_assistant — Current Confirmed Decisions (2026-10-11)
+# life_assistant — Current Confirmed Decisions (Updated 2026-12-26)
 
 本文件僅保留現行已核准方向；歷史決策見 [archive](archive/decisions_through_2026-10-10.md)。實作狀態以 GitHub main 和 runtime evidence 為準，最高規則見 [PROJECT_RULES](PROJECT_RULES.md)。
+
+## 2026-12-26｜對外開放、資安與效能基線決策
+
+- **獨立公開 OAuth 專案（保留原網址）**：Life 對外開放改由獨立 GCP 專案 `life-assistant-oauth-2026`（`In Production`）提供 Google 登入，保留 `https://gen-lang-client-0593591102.web.app`；原專案 `gen-lang-client-0593591102` 維持 `Testing`，確保 Janus 不對外開放。Secret Manager `life-assistant-bundle` 採乾淨 JSON 格式（v13 起）並配置獨立 `GOOGLE_TOKEN_ENCRYPTION_KEY`。
+- **三層權限分流與免登入直進**：公開唯讀探索（活動、美食優惠、地圖）免登入直接瀏覽，不再於首頁顯示強制登入歡迎頁；個人資料與寫入操作一律需登入並依 `user_sub` 隔離；管理與高敏整合維持 Owner 專屬。
+- **全面優先走台灣代理（`TW_PROXY`）**：活動與美食爬蟲統一設定 `TW_PROXY_FORCE_ALL=1`，遇非白名單回傳 `400 target_not_allowed` 時安全退回直連，並維護 `services/tw_activity_proxy` 來源白名單。
+- **VM `rclone` 獨立憑證與原生 Google Sheet 寫回守則**：VM 端 `rclone-gdrive.service` 改用原專案獨立 Desktop OAuth Client；所有自動化腳本嚴禁直接透過 FUSE 掛載點讀寫原生 Google Sheet，一律改用 `rclone copy --drive-export-formats xlsx` 與 `rclone copyto --drive-import-formats xlsx` 並做寫後讀回驗證。
+- **Forward-Only 發布選項**：當舊版 Secret（如 v11）已停用時，V3 Release 支援 `skip_rollback_drill=true` 執行向前發布，避免因回滾演練引用已停用 Secret 而誤報失敗。
+- **資安與效能基線**：FastAPI 採明確 CORS 來源白名單、全域安全標頭、有界記憶體限流器、匿名 `handoff_details` 公開欄位過濾、GZip 壓縮與 60 秒篩選器 TTL 快取；Firebase Hosting 套用全域安全標頭與靜態資源長效 `immutable` 快取。
 
 ## 平台與邊界
 

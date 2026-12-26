@@ -13,6 +13,7 @@ from fastapi import HTTPException, Request
 
 DEFAULT_PUBLIC_RPM = 60
 WINDOW_SECONDS = 60.0
+MAX_TRACKED_KEYS = 4096
 
 _lock = threading.Lock()
 _buckets: dict[str, deque[float]] = defaultdict(deque)
@@ -41,6 +42,17 @@ def reset_public_rate_limiter() -> None:
         _buckets.clear()
 
 
+def _prune_buckets_locked(cutoff: float, max_keys: int) -> None:
+    if len(_buckets) < max_keys:
+        return
+    expired = [k for k, q in _buckets.items() if not q or q[-1] <= cutoff]
+    for k in expired:
+        del _buckets[k]
+    while len(_buckets) >= max_keys:
+        oldest_key = next(iter(_buckets))
+        del _buckets[oldest_key]
+
+
 def enforce_public_rate_limit(request: Request | None, *, bucket_name: str = "public") -> None:
     if request is None:
         return
@@ -50,6 +62,8 @@ def enforce_public_rate_limit(request: Request | None, *, bucket_name: str = "pu
     key = f"{bucket_name}:{_client_ip(request)}"
 
     with _lock:
+        if key not in _buckets:
+            _prune_buckets_locked(cutoff, MAX_TRACKED_KEYS)
         q = _buckets[key]
         while q and q[0] <= cutoff:
             q.popleft()

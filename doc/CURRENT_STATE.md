@@ -1,3 +1,21 @@
+## 2026-12-26｜獨立公開 OAuth、三層權限分流、資安強化與效能最佳化（最新正式基線）
+
+- **獨立公開 OAuth 專案上線（保留原網址，Janus 維持 Testing）：PASS**
+  - 新建獨立 GCP OAuth 專案 `life-assistant-oauth-2026`（OAuth Consent Screen 切為 `In Production`，僅使用基本 `openid`/`email`/`profile` scope），保留原正式網址 `https://gen-lang-client-0593591102.web.app` 與固定 Staging `https://life-assistant-v3-stage-tl15.web.app`；原專案 `gen-lang-client-0593591102` 維持 `Testing`，Janus 不受影響。
+  - GCP Secret Manager `life-assistant-bundle` 更新為乾淨 JSON **version 13**（含新 `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET` 與獨立 `GOOGLE_TOKEN_ENCRYPTION_KEY`；舊版 v11、v12 已 disable）。
+  - VM `rclone-gdrive.service` 已替換為原專案 `gen-lang-client-0593591102` 之獨立 Desktop OAuth Client（`rclone.conf` `chmod 600`），重連重啟後實測 `rclone lsd gdrive:agy_workspace/life_assistantGPT` 無 shared client 退場警告。
+- **三層權限分流與免登入直進探索（`0.10.1+16`, SHA `369a9b9`）：PASS（Live 已驗證）**
+  - 系統功能明確分為三層：**免登入公開唯讀**（活動探索 `/more/explore`、美食優惠 `/more/food-discounts`、探索地圖 `/more/map`）、**一般登入個人空間**（待辦、專案、筆記、習慣、購物、個人收藏/行事曆、個人化）、**Owner 專屬管理**（管理後台、批次報表、地圖回補、Drive/Gmail/LINE 整合）。
+  - 移除首頁強制登入歡迎頁：未登入直接進入活動探索，已登入預設進入個人首頁 `/today`。
+  - Live 驗證通過：CI `#51889343945`、V3 Release、Deploy Firebase Hosting `#51890333592` 均 `success`，`release.txt` 讀回 `369a9b95bbb4a25007a4e02724ffa34e9bc20b54`。
+- **每日自動化探索排程與台灣代理（TW_PROXY）修復：PASS**
+  - 修復 `tw-activity-discovery.timer`（每日 04:00 TPE）與 `tw-food-discount-discovery.timer`（每日 04:45 TPE）無效模型名稱為 `Gemini Hydrogen (Low)`，鎖定唯一合法 Drive 工作區 `/mnt/stateful_partition/antigravity/gdrive/agy_workspace/life_assistantGPT`，並嚴禁直接讀寫 FUSE 掛載的原生 Google Sheet（改用 `rclone copy --drive-export-formats xlsx` / `rclone copyto --drive-import-formats xlsx`）。
+  - 活動與美食爬蟲全面優先走 `TW_PROXY`（含 `400 target_not_allowed` 安全退回直連），擴充 `services/tw_activity_proxy` 白名單（`supertaste.tvbs.com.tw`、`www.ptt.cc`），透過 `shared-tw-proxy-release.yml` Run `#51729023988` 正式發布；對帳結果活動精選池 `ACKED=912 / ERROR=0`、美食主表 `127/127 ACKED / C10=0 / ERROR=0`。
+- **2026-12-26 文件/腳本整併、資安強化與效能最佳化（`0.10.2+17`）：進行中（待同 SHA CI 與正式上版驗收）**
+  - **歷史歸檔**：將 9 份過時點狀稽核文件移入 `doc/archive/`、52 支一次性 `scripts/execute_*_batch_*.py` 移入 `scripts/archive/`。
+  - **資安強化**：收斂 FastAPI `CORSMiddleware` 為明確來源白名單；於後端與 `firebase.json` 補齊全域 HTTP 安全標頭（`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Permissions-Policy`）；為匿名限流器加上記憶體上限（`MAX_TRACKED_KEYS=4096`）防 DoS 膨脹；對匿名訪客輸出 `handoff_details` 套用公開欄位白名單；`config.py` 補齊 `GOOGLE_TOKEN_ENCRYPTION_KEY` 非 JSON bundle 解析支援。
+  - **效能最佳化**：FastAPI 啟用 `GZipMiddleware(minimum_size=1024)` 壓縮大型 JSON；`firebase.json` 對 `/assets/**`、`/canvaskit/**`、`*.woff2` 啟用 `immutable` 長效快取；活動與美食 `filters` API 加入 60 秒輕量 TTL 快取降低重複 `SELECT DISTINCT` 負擔。
+
 ## 2026-10-28｜原版 LINE 方案 B 已恢復為優先基線
 
 依 Owner 最新指示，以本對話工作副本的 `api/line.py` 與 `web/line/` 為準。原版 manifest、patch 與 153/15 測試收據已保存於 doc/evidence、doc/archive。保留舊 0023 資料表，以 0024 向前遷移；舊 bridge router 不註冊。現行規格：[LINE B](line_integration_b.md)，設定與真人驗收：[WI](line_integration_b_wi.md)。下方舊「原版未找到／停止線」是歷史查核，已由本次找回證據及 Owner 指示取代。CI／部署／真人整合依當次證據分別判定。

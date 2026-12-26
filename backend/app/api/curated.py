@@ -6,6 +6,7 @@ import hashlib
 import ipaddress
 import os
 import secrets
+import time
 import uuid
 from datetime import date, datetime, timezone
 from decimal import Decimal
@@ -461,8 +462,9 @@ async def list_curated(
                 "fee_amount", "benefit_value", "on_site_spending",
                 "registration_required", "registration_status", "limited_offer",
                 "registration_deadline", "created_at", "updated_at",
-                "handoff_event_key", "parent_event_key", "handoff_details",
+                "handoff_event_key", "parent_event_key",
             )},
+            "handoff_details": sanitize_handoff_details(row.handoff_details, is_anonymous=is_anonymous),
             "tags": (row.handoff_details or {}).get("tags", []),
             "verification_status": (row.handoff_details or {}).get(
                 "verification_status", "unknown"),
@@ -472,6 +474,45 @@ async def list_curated(
     ], "returned": len(page), "has_more": len(selected) > limit,
        "next_cursor": str(offset + len(page)) if len(selected) > limit else None,
        "snapshot": snapshot.isoformat(), "policy": "v3_source_unverified"}
+
+
+PUBLIC_HANDOFF_DETAIL_KEYS = frozenset({
+    "record_type",
+    "official_url",
+    "source_url",
+    "registration_url",
+    "registration_open_at_tpe",
+    "registration_deadline_at_tpe",
+    "tags",
+    "venue",
+    "verification_status",
+    "start_at_tpe",
+    "end_at_tpe",
+    "organizer",
+    "eligibility_limit",
+    "district",
+    "address",
+    "fee_summary",
+    "time_text",
+    "summary",
+})
+
+_CURATED_FILTERS_TTL_SECONDS = 60.0
+_curated_filters_cache: tuple[float, list[str]] | None = None
+
+
+def sanitize_handoff_details(details: dict | None, *, is_anonymous: bool) -> dict:
+    if not isinstance(details, dict):
+        return {}
+    if not is_anonymous:
+        return details
+    return {k: v for k, v in details.items() if k in PUBLIC_HANDOFF_DETAIL_KEYS}
+
+
+def reset_curated_filters_cache() -> None:
+    global _curated_filters_cache
+    _curated_filters_cache = None
+
 
 def _group_key_value(row: CuratedActivity) -> str:
     key = row.parent_event_key or row.handoff_event_key
@@ -484,6 +525,7 @@ async def curated_filters(
     _user: dict | None = Depends(optional_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    global _curated_filters_cache
     # Only existing DB values become filter options; no predicted places.
     is_anonymous = _user is None
     if is_anonymous:
@@ -493,9 +535,17 @@ async def curated_filters(
         features = await effective_features(db, _user)
         if not any(x['available'] for x in features if x['key'] in ('explore', 'opportunities')):
             raise HTTPException(403, 'Activity features unavailable')
-    cities = (await db.scalars(select(CuratedActivity.city).distinct()
+    now = time.monotonic()
+    if is_anonymous and isinstance(db, AsyncSession) and _curated_filters_cache is not None:
+        cached_at, cached_cities = _curated_filters_cache
+        if now - cached_at < _CURATED_FILTERS_TTL_SECONDS:
+            response.headers["Cache-Control"] = "public, max-age=60"
+            return {"cities": list(cached_cities), "categories": list(MACRO_CATEGORIES.keys())}
+    cities = list((await db.scalars(select(CuratedActivity.city).distinct()
         .where(CuratedActivity.city.is_not(None))
-        .order_by(CuratedActivity.city))).all()
+        .order_by(CuratedActivity.city))).all())
+    if is_anonymous and isinstance(db, AsyncSession):
+        _curated_filters_cache = (now, cities)
     # 濃縮為使用者角度的大類別（例如：需報名、親子適合、地方創生等）
     categories = list(MACRO_CATEGORIES.keys())
     response.headers["Cache-Control"] = "public, max-age=60" if is_anonymous else "no-store"

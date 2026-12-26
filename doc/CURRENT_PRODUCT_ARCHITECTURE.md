@@ -1,6 +1,15 @@
-# Life — Current Approved Product Architecture (2026-10-10)
+# Life — Current Approved Product Architecture (Updated 2026-12-26)
 
-**產品方向 APPROVED；部署及使用者功能以 current GitHub source / runtime 為準。** 具體最新證據請看 [CURRENT_STATE](CURRENT_STATE.md) 和 [P0/P1 acceptance](P0_P1_CONSOLIDATED_ACCEPTANCE_2026-10-10.md)。
+**產品方向 APPROVED；部署及使用者功能以 current GitHub source / runtime 為準。** 具體最新證據請看 [CURRENT_STATE](CURRENT_STATE.md)（舊版 2026-10-10 驗收紀錄已歸檔於 [doc/archive](archive/README.md)）。
+
+## 2026-12-26｜對外開放三層權限架構與獨立 OAuth 邊界
+
+- **獨立公開 OAuth 專案**：Life 正式對外使用獨立 GCP 專案 `life-assistant-oauth-2026`（`In Production`，僅 `openid`/`email`/`profile`），同時保留原正式網址 `https://gen-lang-client-0593591102.web.app` 與 Staging `https://life-assistant-v3-stage-tl15.web.app`；原專案 `gen-lang-client-0593591102` 維持 `Testing` 以保護 Janus。
+- **三層服務分流**：
+  1. **免登入公開唯讀（Guest）**：活動探索（`/more/explore`）、雙北美食優惠（`/more/food-discounts`）、探索地圖（`/more/map`）。未登入直進 `/more/explore`，匿名 API 受每 IP 速率限制（預設 60 req/min，含記憶體上限防護）、公開欄位白名單過濾與 60 秒快取控制。
+  2. **一般登入個人空間（Authenticated）**：今日首頁（`/today`）、待辦、專案、筆記、習慣、購物清單、活動收藏/日曆標記、個人化設定。所有個人資料嚴格依 `user_sub` 隔離。
+  3. **Owner 專屬管理（Owner Only）**：功能 Rollout 管理、批次報表、地圖座標回補、Drive/Gmail/LINE 整合。
+- **每日自動化探索與台灣代理**：本機 VM 以兩個獨立 Linux `systemd` timer 串行執行台灣活動探索（04:00 TPE）與雙北美食優惠探索（04:45 TPE），統一透過台灣出口代理 `TW_PROXY`（Cloud Run `tw-activity-proxy`，白名單含文化部、觀光署、TVBS 食尚玩家、PTT 等）抓取並同步至 PostgreSQL。
 
 ## 系統與責任邊界
 

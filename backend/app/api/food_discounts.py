@@ -2,6 +2,7 @@
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 import re
+import time
 from typing import Literal
 import uuid
 
@@ -291,6 +292,15 @@ async def list_food_discounts(
     }
 
 
+_FOOD_FILTERS_TTL_SECONDS = 60.0
+_food_filters_cache: tuple[float, str, list[str]] | None = None
+
+
+def reset_food_discount_filters_cache() -> None:
+    global _food_filters_cache
+    _food_filters_cache = None
+
+
 @router.get("/filters")
 async def food_discount_filters(
     response: Response,
@@ -298,20 +308,36 @@ async def food_discount_filters(
     _user: dict | None = Depends(optional_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    global _food_filters_cache
     is_anonymous = _user is None
     if is_anonymous:
         enforce_public_rate_limit(request, bucket_name="food_discount_filters")
     if (_user is None or bool(_user)) and isinstance(db, AsyncSession):
         await feature_gate("food_discounts")(user=_user, db=db)
     today = datetime.now(TAIPEI).date()
-    districts = (
-        await db.scalars(
-            select(FoodDiscount.district)
-            .distinct()
-            .where(_active_discount_predicate(today), FoodDiscount.district.is_not(None))
-            .order_by(FoodDiscount.district)
-        )
-    ).all()
+    today_key = today.isoformat()
+    now = time.monotonic()
+    if is_anonymous and isinstance(db, AsyncSession) and _food_filters_cache is not None:
+        cached_at, cached_day, cached_districts = _food_filters_cache
+        if cached_day == today_key and (now - cached_at) < _FOOD_FILTERS_TTL_SECONDS:
+            response.headers["Cache-Control"] = "public, max-age=60"
+            return {
+                "cities": ["台北市", "新北市", "雙北通用"],
+                "districts": list(cached_districts),
+                "categories": list(FOOD_MACRO_CATEGORIES.keys()),
+            }
+    districts = list(
+        (
+            await db.scalars(
+                select(FoodDiscount.district)
+                .distinct()
+                .where(_active_discount_predicate(today), FoodDiscount.district.is_not(None))
+                .order_by(FoodDiscount.district)
+            )
+        ).all()
+    )
+    if is_anonymous and isinstance(db, AsyncSession):
+        _food_filters_cache = (now, today_key, districts)
     response.headers["Cache-Control"] = "public, max-age=60" if is_anonymous else "no-store"
     return {
         "cities": ["台北市", "新北市", "雙北通用"],

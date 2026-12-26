@@ -5,6 +5,7 @@ import os
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -53,13 +54,56 @@ from app.errors import (
 from app.models import migration_support as _migration_support  # noqa: F401
 app = FastAPI(title="Life Assistant API", version="0.1.0", debug=False)
 
+_DEFAULT_CORS_ORIGINS = (
+    "https://gen-lang-client-0593591102.web.app",
+    "https://life-assistant-v3-stage-tl15.web.app",
+)
+
+
+def _allowed_cors_origins() -> list[str]:
+    origins: list[str] = list(_DEFAULT_CORS_ORIGINS)
+    frontend_url = (app_config.settings.frontend_url or "").strip().rstrip("/")
+    if frontend_url.startswith(("http://", "https://")) and frontend_url not in origins:
+        origins.append(frontend_url)
+    extra = os.environ.get("CORS_ALLOWED_ORIGINS", "")
+    for item in extra.split(","):
+        cleaned = item.strip().rstrip("/")
+        if cleaned.startswith(("http://", "https://")) and cleaned not in origins:
+            origins.append(cleaned)
+    return origins
+
+
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_allowed_cors_origins(),
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "Accept",
+        "Origin",
+        "X-Request-ID",
+        "X-Requested-With",
+        CONFIRMATION_HEADER,
+    ],
     expose_headers=["X-Request-ID"],
 )
+
+_SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "geolocation=(self), camera=(), microphone=()",
+    "X-Permitted-Cross-Domain-Policies": "none",
+}
+
+
+def _apply_security_headers(response) -> None:
+    for header, value in _SECURITY_HEADERS.items():
+        response.headers.setdefault(header, value)
 
 
 @app.middleware("http")
@@ -90,10 +134,12 @@ async def request_context(request: Request, call_next):
                 },
             )
             response.headers["X-Request-ID"] = request_id
+            _apply_security_headers(response)
             return response
 
         response = await call_next(request)
         response.headers["X-Request-ID"] = request_id
+        _apply_security_headers(response)
         return response
     finally:
         reset_request_id(token)

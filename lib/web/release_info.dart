@@ -36,6 +36,16 @@ class LifeReleaseNote {
 /// Never claim unrelated / unverified candidate fixes are production releases.
 const lifeReleaseNotes = <LifeReleaseNote>[
   LifeReleaseNote(
+    id: 'web-0.10.2-security-and-perf-hardening',
+    version: '0.10.2',
+    publishedOn: '2026-12-26',
+    title: '全面資安強化與載入效能最佳化',
+    changes: <String>[
+      '強化 API 與網站全域資安防護：收斂 CORS 來源白名單、補齊 HTTP 安全標頭、匿名限流記憶體保護與公開欄位最小化。',
+      '啟用 API GZip 壓縮、靜態資源長效快取與篩選清單快取，大幅縮短活動、美食優惠與地圖資料載入時間。',
+    ],
+  ),
+  LifeReleaseNote(
     id: 'web-0.10.1-direct-guest-entry',
     version: '0.10.1',
     publishedOn: '2026-12-26',

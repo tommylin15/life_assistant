@@ -1,13 +1,18 @@
-"""Unit tests for 3-tier access control (public / authenticated / owner) and anonymous rate limiting."""
+"""Unit tests for 3-tier access control (public / authenticated / owner), security hardening, and performance."""
 import os
 import unittest
 from unittest.mock import patch
 
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 from starlette.requests import Request
 
+from app import config as app_config
 from app.api.auth import _enforce_general_user_route
+from app.api.curated import sanitize_handoff_details
 from app.api.ui_policies import PUBLIC_FEATURES, _permitted_for_account
+from app.main import app
+from app.services import public_rate_limit
 from app.services.public_rate_limit import enforce_public_rate_limit, reset_public_rate_limiter
 
 
@@ -60,6 +65,53 @@ class PublicTierAccessTests(unittest.TestCase):
             self.assertIn("Retry-After", ctx.exception.headers)
             # Separate IP is unaffected.
             enforce_public_rate_limit(req_b, bucket_name="test")
+
+    def test_public_rate_limiter_bounds_tracked_keys(self):
+        with patch.object(public_rate_limit, "MAX_TRACKED_KEYS", 5):
+            for idx in range(20):
+                enforce_public_rate_limit(
+                    _make_request("/api/v1/free-events/curated", f"198.51.100.{idx + 1}"),
+                    bucket_name="bound_test",
+                )
+            self.assertLessEqual(len(public_rate_limit._buckets), 5)
+
+    def test_sanitize_handoff_details_filters_internal_fields_for_anonymous(self):
+        raw = {
+            "record_type": "main",
+            "venue": "華山文創園區",
+            "organizer": "主辦單位",
+            "official_url": "https://example.org/event",
+            "verification_status": "verified",
+            "internal_audit_note": "secret-note",
+            "raw_payload": {"debug": True},
+            "run_id": "tw-discovery-20261226",
+        }
+        anon = sanitize_handoff_details(raw, is_anonymous=True)
+        self.assertEqual(anon["venue"], "華山文創園區")
+        self.assertEqual(anon["organizer"], "主辦單位")
+        self.assertNotIn("internal_audit_note", anon)
+        self.assertNotIn("raw_payload", anon)
+        self.assertNotIn("run_id", anon)
+
+        signed_in = sanitize_handoff_details(raw, is_anonymous=False)
+        self.assertIn("run_id", signed_in)
+
+    def test_security_headers_and_cors_allowlist(self):
+        client = TestClient(app)
+        allowed = client.get("/health", headers={"Origin": "https://gen-lang-client-0593591102.web.app"})
+        self.assertEqual(allowed.status_code, 200)
+        self.assertEqual(allowed.headers.get("access-control-allow-origin"), "https://gen-lang-client-0593591102.web.app")
+        self.assertEqual(allowed.headers.get("x-content-type-options"), "nosniff")
+        self.assertEqual(allowed.headers.get("x-frame-options"), "DENY")
+        self.assertEqual(allowed.headers.get("referrer-policy"), "strict-origin-when-cross-origin")
+        self.assertIn("geolocation=(self)", allowed.headers.get("permissions-policy", ""))
+
+        blocked = client.get("/health", headers={"Origin": "https://evil.example.com"})
+        self.assertEqual(blocked.status_code, 200)
+        self.assertIsNone(blocked.headers.get("access-control-allow-origin"))
+
+    def test_bundle_known_keys_include_token_encryption_key(self):
+        self.assertIn("GOOGLE_TOKEN_ENCRYPTION_KEY", app_config.COLON_COMMA_BUNDLE_KEYS)
 
 
 if __name__ == "__main__":

@@ -33,8 +33,8 @@ jobs:
       HF_HUB_DISABLE_TELEMETRY: '1'
       DO_NOT_TRACK: '1'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Install CPU-only model and backend dependencies
@@ -70,7 +70,7 @@ jobs:
               echo "Synthetic examples only; not real Gmail E2E acceptance."
             } >> "$GITHUB_STEP_SUMMARY"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: gmail-onnx-synthetic-metrics

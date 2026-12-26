@@ -33,7 +33,7 @@ jobs:
       EXPECTED_SHA: ${{ inputs.release_sha }}
       EXPECTED_REV: ${{ inputs.expected_stage_revision }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.release_sha }}
 

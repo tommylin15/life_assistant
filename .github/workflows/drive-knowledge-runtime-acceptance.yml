@@ -19,7 +19,7 @@ jobs:
       RELEASE_SHA: ${{ github.sha }}
     steps:
       - name: Checkout exact release source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Verify production Hosting release SHA
         run: |

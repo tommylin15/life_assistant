@@ -21,10 +21,10 @@ jobs:
       GCP_PROJECT_ID: gen-lang-client-0593591102
       EXPECTED_RELEASE_SHA: ${{ inputs.expected_release_sha }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Validate Playwright script
         run: node --check .github/scripts/verify_calendar_ui_production.mjs
       - name: Install pinned browser tooling
@@ -46,7 +46,7 @@ jobs:
           BASE_URL="$BASE_URL" node .github/scripts/verify_calendar_ui_production.mjs
       - name: Upload failure screenshot
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: calendar-browser-probe-${{ github.sha }}
           path: /tmp/calendar-ui-acceptance.png

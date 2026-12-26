@@ -49,7 +49,7 @@ jobs:
       PREVIEW_CHANNEL: ${{ inputs.preview_channel }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.release_sha }}
           persist-credentials: false
@@ -68,12 +68,12 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_SHA/check-runs?per_page=100" |
             jq -e '[.check_runs[] | select(.name=="flutter" or .name=="backend" or .name=="deployment-scripts") | select(.conclusion=="success") | .name] | unique | length==3'
 
-      - uses: google-github-actions/auth@v2
+      - uses: google-github-actions/auth@v3
         with:
           project_id: ${{ env.GCP_PROJECT_ID }}
           workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
-      - uses: google-github-actions/setup-gcloud@v2
+      - uses: google-github-actions/setup-gcloud@v3
 
       - name: Install Firebase CLI for stage-site-only version clone
         run: npm install --global firebase-tools

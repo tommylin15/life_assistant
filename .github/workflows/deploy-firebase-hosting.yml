@@ -26,11 +26,11 @@ jobs:
 
     steps:
       - name: Checkout release commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ env.RELEASE_SHA }}
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -92,14 +92,14 @@ jobs:
         run: printf '%s\n' "$RELEASE_SHA" > build/web/release.txt
 
       - name: Authenticate to Google Cloud
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           project_id: ${{ env.GCP_PROJECT_ID }}
           workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
 
       - name: Set up gcloud for production readback
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@v3
 
       - name: Guard same-SHA promoted backend and snapshot production Hosting
         id: baseline
@@ -159,9 +159,9 @@ jobs:
           echo "production_hosting_preflight=PASS sha=$RELEASE_SHA backend_revision=$LIVE_REVISION prior_hosting=$PREVIOUS" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Install Firebase CLI
         run: npm install --global firebase-tools
@@ -322,7 +322,7 @@ jobs:
 
       - name: Upload Task UI acceptance diagnostics
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: task-ui-production-acceptance-${{ env.RELEASE_SHA }}
           path: /tmp/task-ui-acceptance.png
@@ -349,7 +349,7 @@ jobs:
 
       - name: Upload Project UI acceptance diagnostics
         if: steps.project_ui_acceptance.outcome == 'failure'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: project-ui-production-acceptance-${{ env.RELEASE_SHA }}
           path: /tmp/project-ui-acceptance.png

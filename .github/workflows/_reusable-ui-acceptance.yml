@@ -32,7 +32,7 @@ jobs:
       GCP_PROJECT_ID: gen-lang-client-0593591102
       RELEASE_SHA: ${{ github.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
 
@@ -62,7 +62,7 @@ jobs:
 
       - name: Upload diagnostics
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.feature_name }}-ui-acceptance-${{ github.sha }}
           path: /tmp/${{ inputs.feature_name }}-ui-acceptance.png

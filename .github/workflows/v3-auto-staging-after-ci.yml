@@ -138,7 +138,7 @@ jobs:
       # expansion: inspect the fixed public staging LINE config, fail closed.
       - name: Checkout exact source for LINE staging protection
         if: ${{ steps.gate.outputs.dispatch == 'true' }}
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ env.RELEASE_SHA }}
           persist-credentials: false

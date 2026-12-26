@@ -11,10 +11,12 @@
 - **每日自動化探索排程與台灣代理（TW_PROXY）修復：PASS**
   - 修復 `tw-activity-discovery.timer`（每日 04:00 TPE）與 `tw-food-discount-discovery.timer`（每日 04:45 TPE）無效模型名稱為 `Gemini Hydrogen (Low)`，鎖定唯一合法 Drive 工作區 `/mnt/stateful_partition/antigravity/gdrive/agy_workspace/life_assistantGPT`，並嚴禁直接讀寫 FUSE 掛載的原生 Google Sheet（改用 `rclone copy --drive-export-formats xlsx` / `rclone copyto --drive-import-formats xlsx`）。
   - 活動與美食爬蟲全面優先走 `TW_PROXY`（含 `400 target_not_allowed` 安全退回直連），擴充 `services/tw_activity_proxy` 白名單（`supertaste.tvbs.com.tw`、`www.ptt.cc`），透過 `shared-tw-proxy-release.yml` Run `#51729023988` 正式發布；對帳結果活動精選池 `ACKED=912 / ERROR=0`、美食主表 `127/127 ACKED / C10=0 / ERROR=0`。
-- **2026-12-26 文件/腳本整併、資安強化與效能最佳化（`0.10.2+17`）：進行中（待同 SHA CI 與正式上版驗收）**
+- **2026-12-26 文件/腳本整併、資安強化與效能最佳化（`0.10.2+17`, SHA `9d55712`）：PASS（CI／正式上版／Live 讀回與真人驗收皆完成）**
   - **歷史歸檔**：將 9 份過時點狀稽核文件移入 `doc/archive/`、52 支一次性 `scripts/execute_*_batch_*.py` 移入 `scripts/archive/`。
   - **資安強化**：收斂 FastAPI `CORSMiddleware` 為明確來源白名單；於後端與 `firebase.json` 補齊全域 HTTP 安全標頭（`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Permissions-Policy`）；為匿名限流器加上記憶體上限（`MAX_TRACKED_KEYS=4096`）防 DoS 膨脹；對匿名訪客輸出 `handoff_details` 套用公開欄位白名單；`config.py` 補齊 `GOOGLE_TOKEN_ENCRYPTION_KEY` 非 JSON bundle 解析支援。
   - **效能最佳化**：FastAPI 啟用 `GZipMiddleware(minimum_size=1024)` 壓縮大型 JSON；`firebase.json` 對 `/assets/**`、`/canvaskit/**`、`*.woff2` 啟用 `immutable` 長效快取；活動與美食 `filters` API 加入 60 秒輕量 TTL 快取降低重複 `SELECT DISTINCT` 負擔。
+  - **發布與驗收證據**：CI `#51891859745`（5/5 PASS）、V3 Release `#51892139543`（PASS）、Deploy Firebase Hosting `#51893018119`（PASS）；Live `release.txt` 讀回 `9d55712c01e8d672443ce29ce343e7757e0d10cc`，實測 GZip、CORS 白名單、安全標頭、匿名欄位過濾皆 PASS，且使用者已回報 Live 真人驗收完成。
+  - **CI/CD Node 24 升級**：全數 GitHub Actions workflow 與自訂 action 升級至原生 Node 24 版本（`checkout@v7`、`setup-python@v7`、`setup-node@v7`、`upload-artifact@v7`、`google-github-actions/auth@v3`、`setup-gcloud@v3`、`docker/login-action@v4`、`node-version: '24'`），消除 Node 20 棄用警告。
 
 ## 2026-10-28｜原版 LINE 方案 B 已恢復為優先基線
 
